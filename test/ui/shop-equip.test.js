@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { AutoChessBattleShopCardView } from '../../public/js/ui/shop/cardView.js';
+import { t } from '../../shared/i18n.js';
 
 const IMAGE_A = '/assets/item/trap_1041_acarm041.png';
 const IMAGE_B = '/assets/item/trap_1042_acarm042.png';
@@ -15,6 +16,28 @@ const PREFAB_BOX = [93, 93];
 const PREFAB_POS = [0, 17];
 
 const viewFor = (model) => new AutoChessBattleShopCardView({ scene: { cardDoc: {} }, root: null, model, index: 0 });
+
+test('the armed strip says 确认购买 on every card, a free reward pick included', () => {
+  // The official client's first tap says 确认购买 for any shop card (docs/research/09-ux-official.md "Buy"); the DOM
+  // bar's ArmedTag says the same. Only the blocked face differs (无法购买).
+  const tree = {
+    name: 'root',
+    children: [
+      { name: 'group_able', children: [{ name: 'text', text: { text: '' } }] },
+      { name: 'group_disable', children: [{ name: 'text', text: { text: '' } }] },
+    ],
+  };
+  const view = {
+    shopModel: () => ({ price: 0, srcPrice: 0 }),
+    applyStripText: AutoChessBattleShopCardView.prototype.applyStripText,
+  };
+  view.applyStripText(tree);
+  assert.equal(tree.children[0].children[0].text.text, t('确认购买'), 'a free reward pick');
+  assert.equal(tree.children[1].children[0].text.text, t('无法购买'), 'a blocked strip stays 无法购买');
+  view.shopModel = () => ({ price: 4, srcPrice: 4 });
+  view.applyStripText(tree);
+  assert.equal(tree.children[0].children[0].text.text, t('确认购买'));
+});
 
 /** The equip subtree as the extracted prefab carries it: Simple image, no sprite yet, 93×93 at (0,17). */
 function treeWithEquip() {

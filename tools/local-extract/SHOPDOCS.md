@@ -86,7 +86,8 @@ shopdocs: themes/ac_n_iron lacks shop.json (the canvas shop needs prefabs.json +
 local extraction, run the same command into `--out public/assets/local --manifest data/local-assets.json`, then
 rebuild a theme pack with `node tools/package.mjs --theme-packs` ([docs/THEMES.md](../../docs/THEMES.md)). A theme
 group extracted without the shop-documents job — and a 可露希尔 pack built from it — has no `card.json` / `shop.json`,
-so the canvas shop does not mount.
+so the canvas shop does not mount. `--theme-packs` therefore refuses such a group: the plan lists the missing documents
+and no zip is written (§37.367).
 
 ## Recorded extraction (not a product target)
 
@@ -127,10 +128,13 @@ byte value for `card.json` or `shop.json`.
 - **Client version:** the bundles are hot-updated. The hardcoded prefab path IDs in `path_ids.py` (`ROOTS`) and
   `theme_particles_impl.py` (`PREFABS`) come from the archived client version, so a different client version can
   produce a different tree or a warning.
-- **Output root state:** a root that already held `sprites/tex_fx_mask_1.webp` when the producer resolved the money
-  icon lists that `image.file` where a fresh root does not, so two roots can differ on the same client. The recorded
-  `shop.json` above comes from such a root: the money icon's record names `sprites/tex_fx_mask_1.webp`
-  (`prefabs/autochess_main_money_item`).
+- **Output root state:** the money mask Image (`sprite` `fx_mask_1` under `prefabs/autochess_main_money_item`) is
+  visited before the material exports `sprites/tex_fx_mask_1.webp`. After the walk, `bind_resolved_sprites` fills an
+  Image that still has no `file` from the pictures now in `sprites/` (its own name, else `tex_<name>`), inserting
+  `file` where the node builder would have written it. A first run into an empty directory already writes that mask
+  and names it, and a later run keeps the same `shop.json` bytes. The recorded `shop.json` above names
+  `sprites/tex_fx_mask_1.webp` on that Image. Re-running `--only shopdocs` refreshes an `ext_*` or `tex_*` picture
+  left by an earlier run when the new bytes differ, and leaves the file in place when they match.
 - **Differences from the archived copy (portability + content):** the archived copy's absolute client/lab paths are
   not carried over (`theme_particles_impl.py` requires the caller to set its paths, as
   `theme_particles.enrich_theme` does; `shop_prefab.py` derives the repository root two directories above its own
@@ -138,4 +142,5 @@ byte value for `card.json` or `shop.json`.
   `aklz4.py` are the extractor's own copies rather than duplicates. Content: `card_prefab._shaders` writes no shader
   porting pages (`shaders/*.md`) and no `doc` / `shaderDoc` links; a two-curves MinMaxCurve keeps both curves
   (`mode: "twoCurves"`, `minKeys`); an external sprite whose name repeats gets a numbered `_2` file instead of
-  sharing the first one's; `theme_particles` reports each document's counts separately.
+  sharing the first one's, and a repeated texture name does the same for `tex_` (`sprites/tex_<stem>_2.webp`);
+  `theme_particles` reports each document's counts separately.

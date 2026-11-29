@@ -151,6 +151,14 @@ def safe_stem(name):
     return SAFE.sub('_', str(name)).strip('._')[:120] or 'unnamed'
 
 
+def strip_suffix(text, suffix):
+    """str.removesuffix for Python 3.8 (the method arrived in 3.9)."""
+    text = str(text)
+    if suffix and text.endswith(suffix):
+        return text[:-len(suffix)]
+    return text
+
+
 # The sampler fields every texture record carries: the texture's own `m_TextureSettings` wrap/filter plus its
 # own pixel size, which is not the sprite rect a record's `w`/`h` hold (measured from the client's Texture2D
 # records; public/js/render/shop/cardStage.js applies them).
@@ -1339,17 +1347,45 @@ def _load_env(path):
     return env, {obj.path_id: obj for obj in env.objects}
 
 
+def raster_bytes(image, suffix='.webp'):
+    """The bytes `_save_raster` writes for `suffix` (`.webp`, or `.png` when WebP fails)."""
+    import io
+    if getattr(image, 'mode', None) != 'RGBA' and hasattr(image, 'convert'):
+        image = image.convert('RGBA')
+    buf = io.BytesIO()
+    if suffix == '.png':
+        image.save(buf, 'PNG')
+    else:
+        image.save(buf, 'WEBP', lossless=True, quality=100, method=4, exact=True)
+    return buf.getvalue()
+
+
+def raster_matches(image, path):
+    """True when `path` already holds the bytes this image would be saved as."""
+    file_path = Path(path)
+    try:
+        current = file_path.read_bytes()
+    except OSError:
+        return False
+    if not current:
+        return False
+    try:
+        fresh = raster_bytes(image, file_path.suffix.lower() or '.webp')
+    except Exception:
+        return False
+    return fresh == current
+
+
 def _save_raster(image, dest_webp):
     """Lossless WebP. PNG only when WebP fails. Returns the file name written."""
-    if image.mode != 'RGBA':
-        image = image.convert('RGBA')
+    dest_webp = Path(dest_webp)
     dest_webp.parent.mkdir(parents=True, exist_ok=True)
     try:
-        image.save(dest_webp, 'WEBP', lossless=True, quality=100, method=4, exact=True)
+        dest_webp.write_bytes(raster_bytes(image, '.webp'))
         return dest_webp.name
     except Exception:
         png = dest_webp.with_suffix('.png')
-        image.save(png, 'PNG')
+        png.write_bytes(raster_bytes(image, '.png'))
         return png.name
 
 
@@ -1366,7 +1402,7 @@ class SpriteBook:
         if not official_or_name:
             return None
         stem = str(official_or_name).replace('\\', '/').split('/')[-1]
-        stem = stem.lower().removesuffix('.png').removesuffix('.webp')
+        stem = strip_suffix(strip_suffix(stem.lower(), '.png'), '.webp')
         hits = self.by_name.get(stem) or []
         if not hits:
             return None
@@ -1532,7 +1568,7 @@ def index_prefabs(env, objects):
 
 def match_prefab(index, official_path):
     stem = str(official_path or '').replace('\\', '/').split('/')[-1].lower()
-    stem = stem.removesuffix('.prefab')
+    stem = strip_suffix(stem, '.prefab')
     hits = index.get(stem) or []
     if not hits:
         return None
@@ -1649,7 +1685,7 @@ def export_text_spines(env, dest_dir):
         page_tex = []
         missing = False
         for page in pages:
-            tex = textures.get(page.lower().removesuffix('.png')) or textures.get(Path(page).stem.lower())
+            tex = textures.get(strip_suffix(page.lower(), '.png')) or textures.get(Path(page).stem.lower())
             if tex is None:
                 missing = True
                 break

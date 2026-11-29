@@ -21,6 +21,7 @@
 //   s.simFx(kind, x, y, extra)   a kit 'fx' tuple the official layer stands for (true: the procedural one is skipped)
 //   s.auraHit(v, claimed)        b.ev 'dmg' (HP) no attack owns: a hit of an enemy aura's tick of this frame (true: drawn)
 //   s.bindsReached(src, proj)    a skill binding of the shooter's places the projectile's reached effects (FxWiring._arrive)
+//   s.landArrived(src, proj, at) a fly binding's `arrive` keys start now (the flight landed); bindsReached still swallows onReached
 //   s.keys(views)                every key to preload; s.clear()
 //
 // What plays when (skills.js header for the roles and signals):
@@ -119,6 +120,8 @@ function pickBind(raw, extra) {
 
 /** Battle seconds a held (non-oneshot) row of a skill's single cast lasts (FxWiring's CAST_LOOP_S for attacks). */
 export const SKILL_CAST_S = 0.6;
+/** A unit first seen this many battle seconds in was joined mid-battle (a reconnect, a watched field): _restoreBarrier. */
+export const LATE_JOIN_S = 1;
 /**
  * Battle seconds after a skill's end in which a kit fx still belongs to it (FX_COVER, FX_BINDINGS `during`): an instant
  * skill's kit lands its blast or shells a moment after the 0 (蕾缪安 S3's last shells 0.3–0.7 s, 溯光星源 S2's link
@@ -213,6 +216,52 @@ export function later(ofx, s, fn) {
   ofx.timers.push({ at: ofx.time + Math.max(0, s), fn });
 }
 
+/**
+ * 谬因 S2's ordered tiles (FX_BINDINGS `path`): flat [row, col, …] or [[row, col], …]. Null when it is not a tile list.
+ * One tile is a list of length 1; the line needs two.
+ */
+function pathTiles(raw) {
+  if (!Array.isArray(raw) || raw.length < 2) return null;
+  const tiles = [];
+  if (Array.isArray(raw[0])) {
+    for (const p of raw) {
+      if (!Array.isArray(p) || p.length < 2) return null;
+      const r = Number(p[0]), c = Number(p[1]);
+      if (!Number.isFinite(r) || !Number.isFinite(c)) return null;
+      tiles.push([r, c]);
+    }
+  } else {
+    if (raw.length % 2) return null;
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      const r = Number(raw[i]), c = Number(raw[i + 1]);
+      if (!Number.isFinite(r) || !Number.isFinite(c)) return null;
+      tiles.push([r, c]);
+    }
+  }
+  return tiles;
+}
+
+/**
+ * The drawn prefix of 谬因's path that stays inside the battle rect (inclusive tile bounds, the same rect the
+ * board draws: OfficialFx ctx.fieldRect). The sim path runs to the grid edge; the line stops at the last tile
+ * still inside. No rect: the path is not clipped (a co-op layout is not the solo 0–10 columns).
+ * @param {Array<[number, number]>|null} tiles [row, col]
+ * @param {{ r0?: number, r1?: number, c0?: number, c1?: number }|null} rect
+ */
+function clipPathTiles(tiles, rect) {
+  if (!Array.isArray(tiles) || !rect) return tiles;
+  const r0 = Number(rect.r0), r1 = Number(rect.r1), c0 = Number(rect.c0), c1 = Number(rect.c1);
+  if (![r0, r1, c0, c1].every(Number.isFinite)) return tiles;
+  const loR = Math.min(r0, r1), hiR = Math.max(r0, r1), loC = Math.min(c0, c1), hiC = Math.max(c0, c1);
+  const out = [];
+  for (const tile of tiles) {
+    const r = tile[0], c = tile[1];
+    if (r < loR || r > hiR || c < loC || c > hiC) break;
+    out.push(tile);
+  }
+  return out;
+}
+
 /** Whether an attack ability's class is the kind of attack the sim made (a heal, a shot, a blow). */
 export function fitsAttack(ability, { heal = false, ranged = false } = {}) {
   if (typeof ability !== 'string') return false;
@@ -290,6 +339,10 @@ export class SkillFx {
         const rec = this._recordOf(info);
         const r = unitKey ? planFor(this.w.idx, { info, rec, unitKey }) : null;
         if (r && (r.plan || r.charge || r.enemy.length)) U = this._record(id, r, rec);
+        // U.bornT (the battle time this client first saw the unit: a field joined mid-battle → > 0; _restoreBarrier) is
+        // stamped by the first sync that sees its view, not here: the first call is usually FxWiring.begin / more's
+        // preload with a bare { id, info } that has no clock (render/app.js enterBattle, a spawn event), which read as 0
+        // and made every late joiner look like a live viewer (round 88 on-screen check: no dome after a mid-battle join)
       }
       this.units.set(id, U);
     }
@@ -785,6 +838,8 @@ export class SkillFx {
     if (U.ewin) { for (const h of U.ewin.loops) h.stop(); U.ewin = null; }
     this._stopCond(U);
     this._stopLoops(U);
+    this._stopOpen(U);
+    this._stopPath(U);
     this._stopTokenLoops(U);
     this._stopReady(U);
     for (const hs of U.slotLoops) for (const h of hs || []) h.stop();
@@ -970,6 +1025,8 @@ export class SkillFx {
       for (const U of this.units.values()) {
         if (!U) continue;
         for (const h of [...U.loops, ...U.ready, ...U.slotLoops.flat().filter(Boolean), ...(U.ewin ? U.ewin.loops : []), ...(U.f5loops || [])]) h.stop();
+        this._stopOpen(U);
+        this._stopPath(U, true);
         this._stopCond(U);
         U.loops = []; U.ready = []; U.slotLoops = []; U.f5loops = []; U.loopsOn = false; U.readyOn = false; U.passiveOn = false; U.energy = 0; U.quiet = true;
         U.ewin = null;
@@ -978,6 +1035,10 @@ export class SkillFx {
       this._dropCovers();
       for (const t of this.tloops.values()) t.h.stop();
       this.tloops.clear();
+      if (this.f6Hold) {
+        for (const t of this.f6Hold.values()) { t.gen += 1; if (t.h && t.h.alive !== false) t.h.stop(); }
+        this.f6Hold.clear();
+      }
       for (const t of this.aloops.values()) t.h.stop();
       this.aloops.clear();
       // the held crosshairs too (PR #862 review): their handles died with the effects, a later lock starts afresh
@@ -1006,8 +1067,10 @@ export class SkillFx {
       const U = this.of(v);
       if (!U) continue;
       U.seen = sweep;
+      // the first frame that syncs this view: the views took the frame's sample, so gameT is the battle clock (of())
+      if (U.bornT == null) U.bornT = Number.isFinite(v.gameT) ? v.gameT : 0;
       const up = v.alive !== false && !v.destroyed && !v.down;
-      if (!up) { if (U.loopsOn || U.readyOn || U.passiveOn || U.energy || U.ewin) this._releaseU(U); continue; }
+      if (!up) { if (U.loopsOn || U.readyOn || U.passiveOn || U.energy || U.ewin || U.openOn || U.pathHold || U.pathSnap) this._releaseU(U); continue; }
       if (U.enemy.length) {
         // an enemy's skill window: the snapshot's anim SKILL (the sim's 0.5 s after an ability fires); with no 'cast'
         // slot event, an enemy whose data record has a single skill opens that skill's window on it [ASSUMED]
@@ -1045,10 +1108,12 @@ export class SkillFx {
       if (U.f5loops?.length) this._pruneTokenLoops(U);
       if (U.charge) this._charge(U, v, Array.isArray(v.energy) ? Math.max(0, Math.floor(Number(v.energy[0]) || 0)) : 0);
       if (U.plan?.cond?.length) this._cond(U, v);
+      this._restoreBarrier(U, v);
+      this._restorePath(U, v);
       U.quiet = false;
     }
     for (const U of this.units.values()) {
-      if (U && U.seen !== sweep && (U.loopsOn || U.readyOn || U.passiveOn || U.energy || U.ewin)) this._releaseU(U);
+      if (U && U.seen !== sweep && (U.loopsOn || U.readyOn || U.passiveOn || U.energy || U.ewin || U.openOn || U.pathHold || U.pathSnap)) this._releaseU(U);
     }
     for (const [slot, t] of this.tloops) {
       const tv = t.tgt;
@@ -1065,6 +1130,7 @@ export class SkillFx {
     if (this.marks.length) this.marks = this.marks.filter((m) => m.until > now);
     if (this.shells.length) this.shells = this.shells.filter((s) => s.until > now);
     if (this.locks.length) this._syncLocks(now);
+    this._pruneHeld();
   }
 
   /**
@@ -1120,6 +1186,22 @@ export class SkillFx {
       const U = extra[field] != null ? this.units.get(extra[field]) : null;
       const bind = pickBind(U ? FX_BINDINGS[U.skillId]?.[kind] : null, extra);
       if (bind && bind.owner === field && (!bind.during || this._lasts(U)) && (!bind.tag || extra.skill === bind.tag)) {
+        // hold 'open' (摆渡人 S2): the loop stays until the fx named by stopOpen. The stop plays nothing.
+        if (bind.stopOpen) {
+          (U.openSeen ||= new Map()).set(bind.stopOpen, false);   // the live end (_restoreBarrier)
+          this._stopOpen(U, bind.stopOpen);
+          return true;
+        }
+        if (bind.stopRefresh) { this._dropHeld(U, bind, extra); return true; }
+        if (bind.path) {
+          const drew = this._pathLine(U, bind, extra);
+          if (drew || !bind.pass) return drew;
+        }
+        if (bind.hold === 'open') {
+          (U.openSeen ||= new Map()).set(kind, true);             // the live start (_restoreBarrier)
+          const drew = this._openHold(U, kind, bind, extra);
+          if (drew || !bind.pass) return drew;
+        }
         if (bind.launch) return this._launch(U, bind, x, y, extra);
         if (bind.lanes) return this._lanes(U, bind, x, y, extra);
         if (bind.flight) return this._flight(U, bind, x, y);
@@ -1317,6 +1399,38 @@ export class SkillFx {
   }
 
   /**
+   * `hold: 'open'` (摆渡人 S2): one looping copy on the owner until `_stopOpen` for this fx kind. A second start
+   * replaces the first. Nothing is drawn when none of the keys is installed.
+   */
+  _openHold(U, kind, bind, extra) {
+    const keys = bindingEffects(this.w.idx, bind).filter((k) => this.w.ofx.lib.has(k));
+    if (!keys.length) return false;
+    const who = this.w.view(extra.id) || U.v;
+    if (!who) return false;
+    const started = [];
+    for (const k of keys) {
+      const h = this.w.playOn(k, who, { follow: true, loop: true, important: true });
+      if (h) started.push(h);
+    }
+    if (!started.length) return false;
+    this._stopOpen(U, kind);
+    if (!U.open) U.open = new Map();
+    U.open.set(kind, started);
+    U.openOn = true;
+    return true;
+  }
+
+  /** Stop one `hold: 'open'` loop, or every one when `kind` is omitted (death, release, a tier switch). */
+  _stopOpen(U, kind) {
+    if (!U?.open) return;
+    const list = kind == null ? [...U.open.values()].flat() : (U.open.get(kind) || []);
+    for (const h of list) if (h) h.stop();
+    if (kind == null) U.open.clear();
+    else U.open.delete(kind);
+    U.openOn = U.open.size > 0;
+  }
+
+  /**
    * An FX_BINDINGS entry: the projectile's reached effects (or its keys) where the fx happens, held as the binding
    * says; a binding's own `keys` at 'target' once on the unit the fx names.
    */
@@ -1350,7 +1464,17 @@ export class SkillFx {
       // once on the unit the fx names (泡泡's attacker, 归溟幽灵鲨 S1's ally), else where it happens; turned by the owner's side.
       // A held one (乌啾 S2's 迷彩, hold 'fx') follows that unit for the fx's duration. An explicit 0 stays 0
       // (the point path below still treats a non-positive duration as holdS). No hold: still a oneshot.
+      // `refresh` (阿斯卡纶 S2's dread): one looping copy; a later fx of this kind on the same target extends it.
       const named = extra[bind.target || 'target'];
+      if (bind.refresh) {
+        const who = this.w.view(named);
+        if (!who || who.alive === false) return false;
+        const fxS = Number(extra.duration ?? extra.dur ?? extra.hold);
+        const holdS = fxS > 0 ? fxS : (bind.holdS || SKILL_CAST_S);
+        let drew = false;
+        for (const k of keys) if (this._heldOn(k, who, holdS)) drew = true;
+        return drew;
+      }
       const tv = this.w.view(named) || { id: 'fx:point', x, y, z: 0 };
       const held = !!(bind.hold && !bind.oneshot);
       if (!held) {
@@ -1413,16 +1537,22 @@ export class SkillFx {
     const fxS = Number(extra.duration ?? extra.dur ?? extra.hold);
     const holdS = bind.hold === 'fx' ? (fxS > 0 ? fxS : bind.holdS || SKILL_CAST_S)
       : Number(bb[bind.hold]) > 0 ? Number(bb[bind.hold]) : bind.holdS || SKILL_CAST_S;
+    // `arrive` (Miss.Christine S2's range): those keys wait for the flight. The others still loop from the throw.
+    const wait = new Set((bind.arrive || []).map(lc).filter(Boolean));
+    const nowKeys = wait.size ? keys.filter((k) => !wait.has(k)) : keys;
+    const laterKeys = wait.size ? keys.filter((k) => wait.has(k)) : [];
     let drew = false;
-    for (const k of keys) {
+    for (const k of nowKeys) {
       const h = this.w.playOn(k, at, { loop: true, important: true });
       if (!h) continue;
       drew = true;
       later(this.w.ofx, holdS, () => h.stop());
       this.marks.push({ owner: U.id, r: Math.round(y), c: Math.round(x), until: this.w.ofx.time + holdS, h, cover: bind.cover || [], untilSkill: !!bind.untilSkill });
     }
-    if (!drew) return false;
-    // after the marks: a flight that ends in this call still leaves onReached to the area (bindsReached)
+    const armed = laterKeys.length ? this._armArrive(U, bind, laterKeys, at, x, y, holdS) : false;
+    if (!drew && !armed) return false;
+    // after the marks: a flight that ends in this call still leaves onReached to the area (bindsReached).
+    // An `arrive` list starts those keys from landArrived instead, and still claims the fx so the procedural zone stays off.
     if (bind.fly) this._flyThrown(U, bind, x, y);
     if (bind.hits) this._zoneHits(U, bind, at, holdS);
     return true;
@@ -1550,11 +1680,148 @@ export class SkillFx {
   }
 
   /**
-   * Stop what this skill owns besides its plan loops: a `track` trail, and looping marks marked `untilSkill`
-   * (赤刃明霄陈 S2's respawn buffs — their hold is only a cap). A bleed that starts as the skill ends is not one of these.
+   * 谬因 S2 (FX_BINDINGS `path`). One official line through extra.path. The start follows her. The end sits on the
+   * last tile that is still inside the battle rect (ctx.fieldRect, the board's visible columns). The sim path is
+   * longer — the grid is 21 columns — and is left as stored; only the drawn line and the end-point effect stop at
+   * the rect. extra.relays are indexes of the 中继器 tiles, and only those still on the drawn prefix get the waypoint
+   * prefab (an allied bend is a corner of the line, not a waypoint). The same tiles keep the copy; a different path
+   * replaces it. False when the line prefab is missing or fewer than two tiles remain, so the procedural beam stays.
+   */
+  _pathLine(U, bind, extra) {
+    const spec = bind?.path;
+    const lineKey = lc(spec?.line);
+    if (!spec || !lineKey || !this.w.ofx.lib.has(lineKey) || !U?.v) return false;
+    const rect = this.w.ofx.ctx?.fieldRect?.() ?? null;
+    const tiles = clipPathTiles(pathTiles(extra?.path), rect);
+    if (!tiles || tiles.length < 2) {
+      if (U.pathHold) this._stopPath(U);
+      return false;
+    }
+    const relays = [];
+    if (Array.isArray(extra.relays)) {
+      const seen = new Set();
+      for (const n of extra.relays) {
+        const i = Number(n);
+        if (!Number.isInteger(i) || i <= 0 || i >= tiles.length || seen.has(i)) continue;
+        seen.add(i);
+        relays.push(i);
+      }
+    }
+    const box = rect && [rect.r0, rect.r1, rect.c0, rect.c1].every((n) => Number.isFinite(Number(n)))
+      ? `${Number(rect.r0)},${Number(rect.r1)},${Number(rect.c0)},${Number(rect.c1)}` : '';
+    const sig = `${tiles.map(([r, c]) => `${r},${c}`).join(';')}#${relays.join(',')}#${box}`;
+    const live = U.pathHold && !U.pathHold.done && U.pathHold.line && U.pathHold.line.alive !== false;
+    if (live && U.pathHold.sig === sig) return true;
+    this._stopPath(U, true);
+    const pts = [];
+    for (const [r, c] of tiles) {
+      const g = this._ground(c, r, null);
+      pts.push(boardToUnity(c, r, g.z || 0));
+    }
+    const hold = { sig, line: null, handles: [], pts, done: false };
+    const paint = (fx) => { if (fx && typeof fx.setLinePath === 'function') fx.setLinePath(pts); };
+    hold.line = this.w.ofx.spawn(lineKey, { pos: pts[0].slice(), yaw: 0, groundZ: pts[0][2], rootRot: ID_ROT }, {
+      important: true, loop: true,
+      track: (fx) => { if (hold.done || hold.pts !== pts) return; paint(fx); },
+    });
+    paint(hold.line);
+    paint(hold.line && hold.line.effect);
+    if (!hold.line) return false;
+    const keep = (h) => { if (h) hold.handles.push(h); };
+    const startKey = lc(spec.start);
+    if (startKey && this.w.ofx.lib.has(startKey)) keep(this.w.playOn(startKey, U.v, { follow: true, loop: true, important: true }));
+    const endKey = lc(spec.end);
+    const last = tiles[tiles.length - 1];
+    if (endKey && this.w.ofx.lib.has(endKey)) {
+      const g = this._ground(last[1], last[0], null);
+      keep(this.w.playOn(endKey, { x: last[1], y: last[0], z: g.z || 0 }, { loop: true, important: true }));
+    }
+    const wpKey = lc(spec.waypoint);
+    if (wpKey && this.w.ofx.lib.has(wpKey)) {
+      for (const i of relays) {
+        const [r, c] = tiles[i];
+        const g = this._ground(c, r, null);
+        keep(this.w.playOn(wpKey, { x: c, y: r, z: g.z || 0 }, { loop: true, important: true }));
+      }
+    }
+    U.pathHold = hold;
+    U.pathSnap = {
+      path: Array.isArray(extra.path) ? extra.path.slice() : extra.path,
+      relays: Array.isArray(extra.relays) ? extra.relays.slice() : [],
+    };
+    return true;
+  }
+
+  /** Stop 谬因's line. `keepSnap` leaves the tiles so a tier switch can draw them again; a skill end or a death does not. */
+  _stopPath(U, keepSnap = false) {
+    const hold = U?.pathHold;
+    if (hold) {
+      hold.done = true;
+      if (hold.line && hold.line.alive !== false) hold.line.stop({});
+      for (const h of hold.handles || []) if (h && h.alive !== false) h.stop({});
+      U.pathHold = null;
+    }
+    if (!keepSnap) U.pathSnap = null;
+  }
+
+  /**
+   * A client that already received the beam (a tier switch cleared the handles) draws the line again from the tiles
+   * it stored. A reconnect has no path in the snapshot, so this does not invent one.
+   */
+  _restorePath(U, v) {
+    const snap = U?.pathSnap;
+    if (!snap) return;
+    const on = U.on !== null ? U.on : !!((v.flags | 0) & UF.SKILL);
+    if (!on) return;
+    const live = U.pathHold && !U.pathHold.done && U.pathHold.line && U.pathHold.line.alive !== false;
+    if (live) return;
+    const raw = FX_BINDINGS[U.skillId];
+    if (!raw) return;
+    let bind = null;
+    for (const b of Object.values(raw)) if (b.path) { bind = b; break; }
+    if (bind) this._pathLine(U, bind, snap);
+  }
+
+  /**
+   * 摆渡人 S2's dome when its handle is missing: a field joined mid-battle, or a tier switch that cleared the effects.
+   * The snapshot has no buff key; UF.SHIELD (snapshot.js flagsOf: u.s.shield or a buff's shieldHits) is any shield,
+   * and an item or a bond shield on him sets it too. So the flag is trusted only where no live event says otherwise:
+   * - no shield at all: no barrier (a dome still playing stops);
+   * - the live pour came (openSeen true) and the handle is gone: the dome comes back (a tier switch);
+   * - the live end came (openSeen false): another shield left on him is not the dome;
+   * - no event for him yet: only a unit this client first saw mid-battle (bornT past LATE_JOIN_S) follows the flag
+   *   (until the flag drops or a live event comes). A client that watched from the start gets the pour as an event.
+   * The skill ending does not clear the barrier: the dome stays until the flag drops or varkisShieldEnd arrives.
+   */
+  _restoreBarrier(U, v) {
+    if (U.skillId !== 'skchr_varkis_2') return;
+    const shielded = !!((v.flags | 0) & UF.SHIELD);
+    const playing = !!(U.open && (U.open.get('varkisShield') || []).some((h) => h && h.alive !== false));
+    const seen = U.openSeen ? U.openSeen.get('varkisShield') : undefined;
+    if (!shielded) {
+      if (playing) this._stopOpen(U, 'varkisShield');
+      if (seen === true) U.openSeen.set('varkisShield', false);
+      U.barrierSnap = false;
+      return;
+    }
+    if (playing || seen === false) return;
+    if (seen !== true && !U.barrierSnap) {
+      if (!(U.bornT > LATE_JOIN_S)) return;
+      U.barrierSnap = true;
+    }
+    const bind = FX_BINDINGS.skchr_varkis_2?.varkisShield;
+    if (bind) this._openHold(U, 'varkisShield', bind, { id: idOf(v) });
+  }
+
+
+  /**
+   * Stop what this skill owns besides its plan loops: a `track` trail, 谬因's line, and looping marks marked
+   * `untilSkill` (赤刃明霄陈 S2's respawn buffs — their hold is only a cap). A bleed that starts as the skill ends
+   * is not one of these.
    */
   _stopOwned(U) {
     if (!U) return;
+    this._stopPath(U);
     for (const s of U.tracks || []) {
       s.done = true;
       if (s.h && s.h.alive !== false) s.h.stop({});
@@ -1756,10 +2023,58 @@ export class SkillFx {
   _endLock(L) { for (const h of L.hs) h.stop(); }
 
   /**
+   * Remember `keys` until projectile `proj` lands (FX_BINDINGS `arrive`). The hold ends at throw-time plus `holdS`,
+   * the kit's window, not a new window measured from the landing. False when the projectile is not in the index:
+   * the binding then does not claim the fx.
+   */
+  _armArrive(U, bind, keys, at, x, y, holdS) {
+    const proj = bind.projectile ? this.w.idx?.projectiles?.[lc(bind.projectile)] : null;
+    if (!proj || !U?.v || !keys.length || !(holdS > 0)) return false;
+    const now = this.w.ofx.time;
+    const until = now + holdS;
+    (U.arrivals ||= []).push({
+      proj, keys, at, until,
+      r: Math.round(y), c: Math.round(x), cover: bind.cover || [], untilSkill: !!bind.untilSkill,
+    });
+    // Covered from the throw, before the range exists: 承曦格雷伊 re-sends the zone while the ball is still in the air.
+    // h is null, so a later stop of owned marks does not stop a handle this mark does not have.
+    this.marks.push({
+      owner: U.id, r: Math.round(y), c: Math.round(x), until, h: null,
+      cover: bind.cover || [], untilSkill: !!bind.untilSkill,
+    });
+    return true;
+  }
+
+  /**
+   * The flight of an `arrive` binding landed (wiring._arrive, after onHit, inside the bindsReached return).
+   * Start the withheld loops at the zone point and stop them when the throw-time hold ends. A flight that
+   * outlasts that hold plays nothing. The raw onReached spawn stays swallowed by the caller.
+   */
+  landArrived(src, proj) {
+    const U = proj ? this.units.get(idOf(src)) : null;
+    if (!U?.arrivals?.length) return;
+    const i = U.arrivals.findIndex((p) => p.proj === proj);
+    if (i < 0) return;
+    const pending = U.arrivals.splice(i, 1)[0];
+    const left = pending.until - this.w.ofx.time;
+    if (!(left > 0)) return;
+    for (const k of pending.keys) {
+      const h = this.w.playOn(k, pending.at, { loop: true, important: true });
+      if (!h) continue;
+      later(this.w.ofx, left, () => h.stop());
+      this.marks.push({
+        owner: U.id, r: pending.r, c: pending.c, until: pending.until, h,
+        cover: pending.cover, untilSkill: pending.untilSkill,
+      });
+    }
+  }
+
+  /**
    * Whether a skill binding of the shooter's places projectile `proj`'s reached effects (FX_BINDINGS `projectile` at
    * 'point', in force — `during`: while the skill lasts —): its kit's area fx plays them at the zone's point for the zone's
    * time, so the flight's arrival does not play them again (0.3.1: 锡人's flask drew twice — on the ground and, for 8 s,
-   * at the target's HitPoint where the drawn flight ended).
+   * at the target's HitPoint where the drawn flight ended). An `arrive` binding still returns true: the withheld keys
+   * start from landArrived, and the raw onReached spawn must not also play.
    */
   bindsReached(src, proj) {
     const U = proj ? this.units.get(idOf(src)) : null;
@@ -1848,14 +2163,16 @@ export class SkillFx {
 
   /**
    * The enemy of index unit `key` a binding's fx belongs to (ENEMY_FX_BINDINGS `owner`): its view (or its record for
-   * 'died' / 'cast', `true` for 'any'), else null — the fx is another unit's.
+   * 'died' / 'cast', `true` for 'any'), else null — the fx is another unit's. 'id' also takes the view whose own enemy
+   * id is `key`: a hidden form drawn with its base form's art (index `aliasOf`) resolves to the base unit — the 隐秘
+   * 假想敌：铳 spawns with spine enemy_9017_achunt, so unitKeyOf gives the base key and its achuntHit never matched.
    */
   _enemyOwner(key, bind, x, y, extra) {
     const near = (p) => Number.isFinite(x) && Number.isFinite(y) && Math.hypot(p.x - x, p.y - y) <= OWNER_NEAR;
     switch (bind.owner) {
       case 'id': {
         const v = this.w.view(extra.id);
-        return v && this.w.unitKeyOf(v) === key ? v : null;
+        return v && (this.w.unitKeyOf(v) === key || v.info?.defId === key) ? v : null;
       }
       case 'died':
         for (const [id, g] of this.gone) if (g.frame === this.frame && g.key === key && near(g)) return this.w.view(id) || { id, x: g.x, y: g.y };
@@ -2012,8 +2329,12 @@ export class SkillFx {
     const out = new Set();
     const proj = (pk) => { const p = pk && idx.projectiles?.[pk]; if (p) for (const k of p.effects || []) out.add(String(k).toLowerCase()); };
     for (const v of views) {
-      // an enemy's areas (ENEMY_FX_BINDINGS: its zones' prefabs, its aura's buff effects on the units in it)
-      for (const k of enemyBindingKeys(idx, this.w.unitKeyOf(v))) out.add(k);
+      // an enemy's areas (ENEMY_FX_BINDINGS: its zones' prefabs, its aura's buff effects on the units in it); a hidden
+      // form drawn with its base form's art also has the bindings of its own enemy id (_enemyOwner 'id')
+      const uk = this.w.unitKeyOf(v);
+      for (const k of enemyBindingKeys(idx, uk)) out.add(k);
+      const dk = v.info?.defId;
+      if (dk && dk !== uk) for (const k of enemyBindingKeys(idx, dk)) out.add(k);
       const U = this.of(v);
       if (!U) continue;
       if (U.plan) {
@@ -2114,18 +2435,52 @@ export class SkillFx {
     const id = `${idOf(v)}|${key}`;
     if (!this.f6Hold) this.f6Hold = new Map();
     const prev = this.f6Hold.get(id);
-    if (prev && prev.h.alive) {
+    if (prev) {
+      if (prev.h && prev.h.alive) {
+        prev.gen += 1;
+        prev.vid = idOf(v);
+        const gen = prev.gen;
+        later(this.w.ofx, holdS, () => { if (prev.gen === gen) { prev.h.stop(); this.f6Hold.delete(id); } });
+        return prev.h;
+      }
       prev.gen += 1;
-      const gen = prev.gen;
-      later(this.w.ofx, holdS, () => { if (prev.gen === gen) { prev.h.stop(); this.f6Hold.delete(id); } });
-      return prev.h;
     }
     const h = this.w.playOn(key, v, { follow: true, loop: true, important: true });
     if (!h) return null;
-    const rec = { h, gen: 1 };
+    const rec = { h, gen: 1, vid: idOf(v) };
     this.f6Hold.set(id, rec);
     later(this.w.ofx, holdS, () => { if (rec.gen === 1) { h.stop(); this.f6Hold.delete(id); } });
     return h;
+  }
+
+  /** Drop the `refresh` hold a `stopRefresh` fx names (阿斯卡纶 S2: the dread ended, or was cleansed). */
+  _dropHeld(U, bind, extra) {
+    if (!this.f6Hold) return;
+    const start = FX_BINDINGS[U.skillId]?.[bind.stopRefresh];
+    const keys = (start?.keys || []).map(lc).filter(Boolean);
+    const named = extra[bind.target || start?.target || 'target'];
+    if (named == null) return;
+    for (const k of keys) {
+      const id = `${named}|${k}`;
+      const t = this.f6Hold.get(id);
+      if (!t) continue;
+      t.gen += 1;
+      if (t.h && t.h.alive !== false) t.h.stop();
+      this.f6Hold.delete(id);
+    }
+  }
+
+  /** A held target loop whose view is gone (death, cleanse already stopped the handle) does not keep the slot. */
+  _pruneHeld() {
+    if (!this.f6Hold) return;
+    for (const [id, t] of this.f6Hold) {
+      const v = this.w.view(t.vid);
+      if (!v || v.destroyed || v.alive === false || !t.h || t.h.alive === false) {
+        t.gen += 1;
+        if (t.h && t.h.alive !== false) t.h.stop();
+        this.f6Hold.delete(id);
+      }
+    }
   }
 
   // ---- round 86 f5: 迷彩 cover, token loops, 机械师 S3 charge ----------------------------------------------

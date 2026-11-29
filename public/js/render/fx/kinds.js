@@ -49,6 +49,11 @@ export const FX_KINDS = Object.freeze({
   // (a new 'buff' or 'spark' kind would draw a marker the client did not draw before).
   turdusCamou: { a: 'none' },
   turdusHot: { a: 'none' },
+  // 暴雨 S1's camou loop and 摆渡人 S2's barrier loop (skills.js round 87 h1). `none`: 官方特效 off
+  // draws no marker. varkisShield matches the /shield/ guess and would otherwise draw a barrier.
+  zebraCamou: { a: 'none' },
+  varkisShield: { a: 'none' },
+  varkisShieldEnd: { a: 'none' },
   ulpiaReturn: { a: 'blink', c: 0x9ff0dc }, manifoldSplit: { a: 'blink', c: 0xd8b0ff },
   // displacement
   pull: { a: 'move', c: 0x9fd4ff }, push: { a: 'move', c: 0xffd9a0 }, displace: { a: 'move', c: 0xd0c0a0 }, lure: { a: 'move', c: 0xffb3ec },
@@ -90,6 +95,9 @@ export const FX_KINDS = Object.freeze({
   // 自选 operator kits (0.2.0): 逻各斯, 真言, 维伊 (O3); 早露, 提丰, 娜仁图亚 (O7); 嵯峨's 重伤 (O8)
   bulletClear: { a: 'wave', c: 0xd8b0ff }, logosLexicon: { a: 'mark', c: 0xc9a2ff }, logosExecute: { a: 'strike', c: 0xb07dff },
   mantraArc: { a: 'bolt', c: 0xc77dff }, mantraGrant: { a: 'mark', c: 0xc77dff }, mantraGate: { a: 'reticle', c: 0xc77dff },
+  // 真言 S3 hop after the first landing (op-mantra.js, cosmetic fx round 88). The official bounce trail
+  // replaces it when 官方特效 is on (render/vfx/bouncefx.js). Nothing was drawn for this hop before.
+  mantraHop: { a: 'none' },
   veenBounce: { a: 'counter', c: 0xffd27a }, veenVolley: { a: 'volley', c: 0xffd27a },
   harpoon: { a: 'beam', c: 0xd0c0a0 }, arrowRain: { a: 'volley', c: 0xfff2d0 }, mark: { a: 'reticle', c: 0xff7b8a },
   bounce: { a: 'counter', c: 0xffd9a0 }, dying: { a: 'mark', c: 0xff5a4a },
@@ -102,8 +110,25 @@ export const FX_KINDS = Object.freeze({
   // 浊心斯卡蒂 S1's transfer flash is the official pair (skills.js skchr_skadi2_1). Explicit `none`: the name matches
   // the /ward/ guess and would otherwise draw a shield when 官方特效 is off.
   skadiWard: { a: 'none' },
+  // 锋盔 / 泰特斯 AtkDesWeaken's hit on the cut ally (skills.js enemy_1104_lfkght). `none`: 官方特效 off adds no marker.
+  lfkghtHit: { a: 'none' },
+  // 假想敌：铳 (隐秘) skill 3's chain hit on an operator standing on the link (skills.js enemy_9017_achunt_2).
+  // `none`: 官方特效 off adds no marker. The name would otherwise match nothing and fall through to a sparkle.
+  achuntHit: { a: 'none' },
   // 百炼嘉维尔 S3's deferred HP-loss loop is the official bleed (skills.js skchr_gvial2_3). `none`: 官方特效 off adds no marker.
   gvialBleed: { a: 'none' },
+  // 菲莱 S2's element-hit rage is the official pair (skills.js skchr_philae_2, round 87). `none`: 官方特效 off adds no marker.
+  // The name matches the /rage/ guess and would otherwise draw a buff.
+  philaeRage: { a: 'none' },
+  philaeRageLoop: { a: 'none' },
+  // 阿米娅（医疗） S1's extra-heal pulse is amiya3_skill_01_range. `none`: the name matches /heal/ and would otherwise draw a heal.
+  amiyaHeal: { a: 'none' },
+  // 谬因 S2's line updates and channel hits, 阿斯卡纶 S2's dread loop (skills.js round 88 g3). `none`: 官方特效 off
+  // adds no marker. aphrisHit would otherwise fall through to a sparkle; asclnDread matches /buff/.
+  aphrisPath: { a: 'none' },
+  aphrisHit: { a: 'none' },
+  asclnDread: { a: 'none' },
+  asclnDreadEnd: { a: 'none' },
   // summon arrival bursts (content/tokens.js burst(): 沙之碑 default, 迷迭香 gear stun, 耀阳 sword, 纸偶)
   summonBurst: { a: 'blast', c: 0xe8c878, smoke: 0x4a3f33 }, summonStun: { a: 'blast', c: 0xcfe0ff, smoke: 0x2a2e36 },
   radiantSword: { a: 'pillar', c: 0xffe8a0 }, paperDoll: { a: 'blast', c: 0xc9a2ff, smoke: 0x2c2436 },

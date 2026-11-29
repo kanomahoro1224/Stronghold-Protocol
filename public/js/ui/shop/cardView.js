@@ -218,6 +218,9 @@ export class AutoChessBattleShopCardView {
   }
 
   applyStripText(tree) {
+    // Every card reads 确认购买, a free reward pick included: that is what the official client's first tap says for
+    // any shop card (docs/research/09-ux-official.md "Buy"), the same as the DOM bar's ArmedTag. The blocked face
+    // alone says 无法购买.
     for (const [group, value] of [['group_able', t('确认购买')], ['group_disable', t('无法购买')]]) {
       const holder = findNode(tree, group);
       const stripText = holder && findNode(holder, 'text');

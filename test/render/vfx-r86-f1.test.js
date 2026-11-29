@@ -168,7 +168,7 @@ describe('round 86 lane f1 bindings', () => {
     const tin = bindingKeys(idx, 'skchr_tinman_1');
     assert.equal(tin.includes('projectile_chr_tinman_s1'), false, 'a binding without keys does not gain its projectile id');
     assert.ok(tin.includes('tinman_skill_01_hit_01') && tin.includes('tinman_skill_01_range_01'));
-    assert.equal(FX_BINDINGS.skchr_tinman_2.zone.claim, undefined);
+    assert.equal(FX_BINDINGS.skchr_tinman_2.zone.claim, true);
   });
 
   test('煌\'s cut plays the hit on each named enemy; the finish burst and a missing prefab stay procedural', async () => {
@@ -297,7 +297,9 @@ describe('the extracted index (when fx is on this machine)', { skip: !HAS_INDEX 
     assert.deepEqual(reasons(plan('char_213_mostma', 'skchr_mostma_2'), MOSTMA), ['bound']);
     assert.ok(reasons(plan('char_249_mlyss', 'skchr_mlyss_3'), 'token_10030_mlyss_wtrman_c2_skill_03_buff_01').includes('conditional'));
     assert.deepEqual(reasons(plan('char_294_ayer', 'skchr_ayer_2'), AYER), ['bound']);
-    assert.ok(reasons(plan('char_304_zebra', 'skchr_zebra_1'), 'zebra_buff_01').includes('conditional'));
+    // round 87 h1 claims zebra_buff_01: the S1 hit already selects that ally
+    const zebra = reasons(plan('char_304_zebra', 'skchr_zebra_1'), 'zebra_buff_01');
+    assert.ok(zebra.length > 0 && zebra.every((r) => r === 'bound'));
     assert.deepEqual(reasons(plan('char_322_lmlee', 'skchr_lmlee_2'), LMLEE), ['bound']);
     assert.ok(reasons(plan('char_340_shwaz', 'skchr_shwaz_1'), 'buff_defdown').includes('conditional'));
     assert.ok(reasons(plan('char_427_vigil', 'skchr_vigil_2'), 'vigil_token_skill_02_ready').includes('token'));
@@ -310,8 +312,7 @@ describe('the extracted index (when fx is on this machine)', { skip: !HAS_INDEX 
     const tinUnit = Object.keys(idx.units).find((k) => idx.units[k]?.skills?.skchr_tinman_2);
     assert.ok(tinUnit);
     const tinReasons = reasons(plan(tinUnit, 'skchr_tinman_2'), 'tinman_skill_02_hit_01');
-    assert.ok(tinReasons.includes('tick'));
-    assert.equal(tinReasons.includes('bound'), false);
+    assert.ok(tinReasons.length > 0 && tinReasons.every((r) => r === 'bound'));
   });
 
   test('projectile rows the bindings play are no longer idle, and 琴柳\'s effect-less t1_2 stays', () => {
