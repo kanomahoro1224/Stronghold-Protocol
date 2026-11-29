@@ -1,3 +1,4 @@
+import { applyFrameRate, renderFrameBudget } from '../frameRate.js';
 // render/app.js — battlefield view (DESIGN §9). PixiJS 7 (global PIXI) + pixi-spine (PIXI.spine), loaded on demand
 // from /vendor when the page did not include them as classic <script> tags.
 //
@@ -189,7 +190,7 @@ export { releaseGl } from './app/host.js';
 /**
  * Create the battlefield view inside `host` (an element sized by CSS; the canvas fills it).
  * @param {HTMLElement} host
- * @param {{ data?: any, assets?: any, audio?: any, settings?: { damageNumbers?: boolean, officialDamageNumbers?: boolean, ammoEnergyCount?: boolean, otherSkins?: boolean, quality?: string }, signal?: AbortSignal,
+ * @param {{ data?: any, assets?: any, audio?: any, settings?: { damageNumbers?: boolean, officialDamageNumbers?: boolean, ammoEnergyCount?: boolean, otherSkins?: boolean, officialFx?: string, quality?: string, fpsLimit?: number }, signal?: AbortSignal,
  *           padding?: object|((kind:string, size:{width:number,height:number}) => object),
  *           hud?: {top:number,bottom:number}|((kind:'prep'|'bossPrep', size:{width:number,height:number}, o:{shop:boolean|'partial'}) => {top:number,bottom:number}|null) }} [opts]
  *   settings.otherSkins (docs/SKINS.md, default on): draw the appearance another player chose. The player the view
@@ -205,7 +206,7 @@ export async function createFieldView(host, options = {}) {
   signal?.throwIfAborted();
   const assets = resolveAssets(opts.assets);
   const data = makeData(opts.data);
-  const settings = { damageNumbers: true, officialDamageNumbers: false, ammoEnergyCount: false, quality: 'high', officialFx: 'auto', ...(opts.settings || {}) };
+  const settings = { damageNumbers: true, officialDamageNumbers: false, ammoEnergyCount: false, quality: 'high', officialFx: 'auto', fpsLimit: 0, ...(opts.settings || {}) };
   // 设置「显示其他玩家的皮肤」 (docs/SKINS.md), on unless the caller said off: kept out of the literal above so the shape
   // the other settings the units read every frame are pinned by stays one line (test/ui/ammo-count.test.js)
   settings.otherSkins = settings.otherSkins !== false;
@@ -248,6 +249,7 @@ export async function createFieldView(host, options = {}) {
     width: s0.width, height: s0.height, antialias: opts.antialias ?? (settings.quality === 'high' && (globalThis.devicePixelRatio || 1) < 1.5), backgroundColor: 0x0a0e0d, backgroundAlpha: 0,
     resolution: dpr(), autoDensity: true, powerPreference: 'high-performance',
   });
+  settings.fpsLimit = applyFrameRate(app.ticker, settings.fpsLimit);
   const canvas = app.view;
   setupCleanup.push(() => {
     releaseGl(app.renderer);
@@ -463,10 +465,11 @@ export async function createFieldView(host, options = {}) {
   tiles.setView(bandFor('prep'), camRect(), fieldRows('prep'));
   // the real board art of the local client (optional): wait briefly so the first frame already uses it; a late
   // arrival swaps the atlas in place
-  const artPromise = loadBoardArt(assets).then((art) => {
+  const retryArt = () => loadBoardArt(assets).then((art) => {
     if (art && !destroyed) { tiles.setArt(art); tiles.project(cam, true); }
     return art;
   }, () => null);
+  const artPromise = retryArt();
 
   // ---- 3D board layer (render/board3d, DESIGN §15) -----------------------------------------------------------
   let board3d = null;          // BoardScene while the 3D board is on
@@ -835,12 +838,13 @@ export async function createFieldView(host, options = {}) {
     return {
       kind: 'op', side: 'ally', defId: piece.id,
       spine: rec?.assets?.spine || rec?.charId || null, avatar: rec?.assets?.avatar || rec?.charId || null,
-      tier: chess?.tier || piece.tier || 1, golden: !!(piece.golden || chess?.isGolden), dir,
       // 皮肤 (docs/SKINS.md): the appearance this player chose for the piece's operator. It rides on the piece itself
       // (server/match/player/views.js pieceView) — the prep board, the hand and the 临时整备区 used to ignore it and draw
       // the default model until the first battle (the snapshot's UnitInfo.skin), while a teammate scouting the same
       // board already saw the skin: the own pieces are all this player's, so no 设置「显示其他玩家的皮肤」 applies here.
-      skin: piece.skin || null,
+      // Owner-provided metadata only: never put this browser's choice on somebody else's/default unit.
+      skin: si || dr ? null : piece.skin ?? null,
+      tier: chess?.tier || piece.tier || 1, golden: !!(piece.golden || chess?.isGolden), dir,
       ...(si ? { standInFor: si.standInFor } : null),
       ...(dr ? { diy: { charId: pick.charId, skillIndex: pick.skillIndex ?? null, uniEquipId: pick.uniEquipId ?? null } } : null),
     };
@@ -1566,6 +1570,8 @@ export async function createFieldView(host, options = {}) {
     consumedIds.clear();
     clearHl();
     renderT0Battle = null;
+    beamQ.length = 0;
+    beamSeq = 0;
     mode = 'battle';
     const rect = meta.rect ? normRect(meta.rect) : (meta.kind === 'boss' || meta.kind === 'hidden' ? { ...GEO.BOSS_RECT } : meta.kind === 'unite' ? { ...GEO.UNITE_RECT } : { ...GEO.NORMAL_RECT });
     // prep: true = a read-only scouting board (a teammate's lineup during prep): prep-style pieces, no bars
@@ -1631,7 +1637,11 @@ export async function createFieldView(host, options = {}) {
     info.sourceSkin = u.sourceSkin === undefined ? info.skin : u.sourceSkin;
     const skin = shownSkin(info);
     const prev = infos.get(info.id);
-    if (prev && prev.skin !== skin) dropView(info.id);
+    // Unit ids restart every battle round (and a watched field can reuse them): the same id may now be another
+    // operator, so compare the model identity too. Skin alone is null for both, which used to leave the previous
+    // round's view (often an enemy) standing while the detail card already read the new operator.
+    const identity = (x) => `${x.defId || ''}|${x.spine || ''}|${x.kind || ''}|${x.side || ''}|${x.form || ''}`;
+    if (prev && (prev.skin !== skin || identity(prev) !== identity(info))) dropView(info.id);
     info.skin = skin;
     infos.set(info.id, info);
     return info;
@@ -1918,6 +1928,33 @@ export async function createFieldView(host, options = {}) {
     });
   }
   let renderT0Battle = null;   // game time of the first rendered battle frame (spawn puffs skip the initial wave)
+  // 联防 (the event's, video 8:42): as the 联防 field opens (its first 2 game s), the operators carried onto it beam in
+  // one after another — each hidden until its beam lands (UnitView fadeIn below 0 counts up to it at the same rate), the
+  // opening's own deploy flash skipped. A field watched later, or a redeploy, keeps the plain deploy flash.
+  const beamQ = [];            // [{ v, id }] waiting for their beam (v._beamLeft: real seconds)
+  let beamSeq = 0;             // beams queued on this field (the stagger)
+  function queueBeam(v, renderT) {
+    if (!v) return false;
+    if (v._beamLeft > 0) { v.fadeIn = -v._beamLeft * 4; return true; } // queued already (a deploy event re-showed it)
+    if (v._beamed || battleMeta?.kind !== 'unite' || battleMeta.prep || !(renderT <= 2)) return false;
+    const info = v.info || null;
+    if (!info || info.side !== 'ally' || info.kind === 'device' || info.kind === 'item') return false;
+    v._beamed = true;
+    v._beamLeft = 0.35 + Math.min(beamSeq++, 10) * 0.16;
+    v.fadeIn = -v._beamLeft * 4;
+    beamQ.push({ v, id: info.id });
+    return true;
+  }
+  function pumpBeams(dt) {
+    for (let i = beamQ.length - 1; i >= 0; i--) {
+      const b = beamQ[i];
+      b.v._beamLeft -= dt;
+      if (b.v._beamLeft > 0) continue;
+      b.v._beamLeft = 0;
+      beamQ.splice(i, 1);
+      if (views.get(b.id) === b.v && b.v.alive !== false) fx.deploy(b.v, { beam: true });
+    }
+  }
   let downSeq = 0;             // syncBattle pass counter: a view still marked down after a pass left the `down` list
   function syncBattle(renderT) {
     if (renderT0Battle == null) renderT0Battle = renderT;
@@ -1936,7 +1973,7 @@ export async function createFieldView(host, options = {}) {
       }
       if (!v) v = battleView(id) || createUnknown(id, s);
       if (!v) continue;
-      if (!v._seen) { v._seen = true; v.fadeIn = 0; }
+      if (!v._seen) { v._seen = true; v.fadeIn = 0; queueBeam(v, renderT); }
       syncView(v, presentation.sample(s), renderT);
     }
     // knocked-out operators waiting to redeploy (b.snap `down`, user playtest #4 item 9): their view stays on the
@@ -2000,8 +2037,9 @@ export async function createFieldView(host, options = {}) {
   function adaptLoad(dtRaw) {
     if (!(dtRaw > 0) || dtRaw > 0.25 || globalThis.document?.hidden) return;
     const busy = views.size + penViews.size > 8;
-    if (frameMs > 19.5 && busy) { slowFor += dtRaw; fastFor = 0; }
-    else if (frameMs < 17.6) { fastFor += dtRaw; slowFor = 0; }
+    const budget = renderFrameBudget(settings.fpsLimit);
+    if (frameMs > budget * 1.17 && busy) { slowFor += dtRaw; fastFor = 0; }
+    else if (frameMs < budget * 1.056) { fastFor += dtRaw; slowFor = 0; }
     if (slowFor > 1 && loadLevel < 3) { loadLevel++; slowFor = 0; fastFor = 0; impInterval = pickImpostorInterval(); }
     else if (loadLevel > 0 && (fastFor > 6 * loadLevel || !busy && fastFor > 2)) { loadLevel--; fastFor = 0; impInterval = pickImpostorInterval(); }
   }
@@ -2088,6 +2126,7 @@ export async function createFieldView(host, options = {}) {
             if (opts.playbackTime) advanceEffectClock(ofx, gdt); else ofx.update(gdt);
           }
         }
+        if (beamQ.length) pumpBeams(dt);
       } else if (mode === 'prep') {
         wiring.cannons.prep(board3d);
         if (ofx.active) { ofx.setGround(heightAt,`${board3d?.stageKey}|${board3d?.areaKey}`); ofx.update(dt); }
@@ -2162,6 +2201,7 @@ export async function createFieldView(host, options = {}) {
   // views without a model load it again at once (their bounded retries never run while hidden: no frames).
   function onAssets() {
     if (destroyed) return;
+    void retryArt();
     retryBoard();
     loadShadow();
     loadMountains();
@@ -2179,6 +2219,7 @@ export async function createFieldView(host, options = {}) {
   setupCleanup.push(() => offAssets?.());
   const onVisible = () => {
     if (destroyed || globalThis.document?.visibilityState !== 'visible') return;
+    void retryArt();
     retryBoard();
     if (assets.loaded === false && typeof assets.ready === 'function') assets.ready();
     for (const v of views.values()) v.retryAssets?.();
@@ -2317,6 +2358,15 @@ export async function createFieldView(host, options = {}) {
         refreshSkins();
       }
       if (s.quality === 'high' || s.quality === 'medium' || s.quality === 'low') settings.quality = s.quality;
+      if ('fpsLimit' in s) {
+        const before = settings.fpsLimit;
+        settings.fpsLimit = applyFrameRate(app.ticker, s.fpsLimit);
+        if (before !== settings.fpsLimit) {
+          slowFor = fastFor = 0;
+          frameMs = renderFrameBudget(settings.fpsLimit);
+          lastNow = performance.now();
+        }
+      }
       if (typeof s.officialFx === 'string' && s.officialFx !== settings.officialFx) { settings.officialFx = s.officialFx; syncOfficialFx(); }
       if (q !== settings.quality) { board3d?.setQuality?.(settings.quality); resize(); }
     },

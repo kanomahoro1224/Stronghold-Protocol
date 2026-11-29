@@ -368,7 +368,12 @@ export function tempReadyReason(priv, config = data.get('config')) {
  * A pending choice blocks Ready. The reason shows under it (not only on hover): "临时整备区 N 个单位待处理" (user playtest #3 item 3), "请先完成教鞭选择".
  * @param {{ priv:any, onToggle:(ready:boolean)=>void, busy?:boolean, readyCount?:number, total?:number }} props
  */
-export function ReadyToggle({ priv, onToggle, busy, readyCount, total, pack = null, corner = false }) {
+export function ReadyToggle(props) {
+  return ReadyToggleView(props);
+}
+
+/** Pure ready-button view, also used by structural UI tests. */
+export function ReadyToggleView({ priv, onToggle, busy, readyCount, total, pack = null, corner = false }) {
   const ready = !!priv?.ready;
   const temp = tempInfo(priv);
   const choice = !!(priv?.personalChoice || priv?.commandDraft);

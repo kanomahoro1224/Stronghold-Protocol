@@ -163,7 +163,7 @@ const ICE_FRAME = 0x9fe6ff;
 /** How long a view waits for its avatar before showing the image-less placeholder diamond. */
 const PIC_WAIT_MS = 400;
 /**
- * Waits (ms, real time) before a view loads its Spine model again after the load failed or timed out (assets.js, 20 s)
+ * Waits (ms, real time) before a view loads its Spine model again after the load failed (assets.js owns network deadlines)
  * — bounded: after the last one the view keeps its diamond until `retryAssets` (a manifest that arrived late, the tab
  * shown again). Counted from the failure; a hidden tab runs no frames, so nothing is retried while hidden.
  */
@@ -655,6 +655,10 @@ export class UnitView {
     this.ctx = ctx;
     this.P = P;
     this.info = { ...info };
+    // The appearance to draw (docs/SKINS.md): render/app.js resolves `info.skin` for THIS viewer (shownSkin: the owner's
+    // choice, 设置「显示其他玩家的皮肤」), so the view takes it as given — a second viewer-side gate here would only
+    // disagree with the frame that decided it.
+    this._displaySkin = info.skin || null;
     this.id = info.id;
     this.uid = info.uid ?? null;
     // the skill slot whose Spine clip the unit shows (DESIGN §16): an ally's equipped skill; an enemy's cast slot when the
@@ -827,23 +831,22 @@ export class UnitView {
    *  only while its info does not change — render/app.js applyInfo). */
   _pictureUrl() {
     const a = this.ctx.assets;
-    const o = this.info.skin ? { skin: this.info.skin } : undefined;
-    return ICE_TOKENS.has(this.info.defId) ? null : a && (a.picture ? a.picture(this.info.avatar, o) || a.picture(this.info.defId, o) || a.picture(this.info.spine, o) : null) || null;
+    const skinOpt = this._displaySkin ? { skin: this._displaySkin } : undefined;
+    return ICE_TOKENS.has(this.info.defId) ? null : a && (a.picture ? a.picture(this.info.avatar, skinOpt) || a.picture(this.info.defId, skinOpt) || a.picture(this.info.spine, skinOpt) : null) || null;
   }
 
   /** @param {boolean} [replace] another picture replaces a shown one: the old one stays on the diamond until it is there */
-  _loadPicture(replace = false) {
+  _loadPicture(replace = false, retry = replace) {
     const a = this.ctx.assets;
     const url = this._pictureUrl();
     const old = replace && this._pic && this._pic.state === 'img' ? this._pic : null;
-    // the key carries the skinId too (docs/SKINS.md): a switch otherwise keeps the previous appearance's portrait
-    this._pic = { key: String(this.info.avatar || this.info.defId || 'unknown') + (this.info.skin ? `|${this.info.skin}` : ''), color: this._frameColor(), img: null, state: 'none', shown: null, t0: nowMs(), url, prev: !!old };
+    this._pic = { key: String(this.info.avatar || this.info.defId || 'unknown') + (this._displaySkin ? `|${this._displaySkin}` : ''), color: this._frameColor(), img: null, state: 'none', shown: null, t0: nowMs(), url, prev: !!old };
     if (!url || !a.image) return;
     const cached = typeof a.imageNow === 'function' ? a.imageNow(url) : null;
     if (cached) { this._pic.img = cached; this._pic.state = 'img'; return; }
     this._pic.state = 'wait';
     const pic = this._pic;
-    Promise.resolve().then(() => a.image(url)).then((img) => {
+    Promise.resolve().then(() => this.destroyed || this._pic !== pic ? null : a.image(url, { retry })).then((img) => {
       if (img) { pic.img = img; pic.state = 'img'; } else pic.state = 'none';
     }, () => { pic.state = 'none'; });
   }
@@ -902,7 +905,7 @@ export class UnitView {
     const id = this.info.spine || this.info.defId;
     // 皮肤 (docs/SKINS.md): `info.skin` is the owner's chosen appearance; sparkineEntry falls back to the operator's own
     // model when the manifest holds no such skin (or no model for it), so a view always resolves something to draw
-    return a && a.spineEntry && id ? a.spineEntry(id, this.info.skin ? { back, skin: this.info.skin } : { back }) || null : null;
+    return a && a.spineEntry && id ? a.spineEntry(id, this._displaySkin ? { back, skin: this._displaySkin } : { back }) || null : null;
   }
 
   /** @param {boolean} [retry] load again even after a remembered failure (assets.js acquire `{ retry }`) */
@@ -952,6 +955,21 @@ export class UnitView {
     }
     if (!this._spineBusy || moved) { this._retryAt = 0; this._loadSpine(true); return; }
     if (this._spineHidden && !this._stuckAt && !globalThis.document?.hidden) this._stuckAt = nowMs() + SPINE_STUCK_MS;
+  }
+
+  /** The appearance this view draws changed (render/app.js setSettings / refreshSkins): invalidate in-flight art, not the
+   *  battle unit/timers or current HP/SP. `info.skin` is already the viewer's resolved choice, as in the constructor. */
+  refreshSkin() {
+    const skin = this.info.skin || null;
+    if (this.destroyed || skin === this._displaySkin) return;
+    this._displaySkin = skin;
+    this._pendingDeployElapsed = this.actor?.deployElapsed?.() ?? null;
+    this._spineReq = (this._spineReq || 0) + 1;
+    this._spineBusy = false;
+    this._stuckAt = this._retryAt = this._spineTries = 0;
+    this._dropActor();
+    this._loadPicture();
+    this._loadSpine();
   }
 
   /**
@@ -1366,7 +1384,7 @@ export class UnitView {
     // the skill's own animation only the Front model has: turn it round for the cast (as the fall does when the Back
     // model has no Die clip) — the Back model otherwise plays the attack triple as its skill (via:'attack')
     if ((this.flags & UF.SKILL || this._faceHold > 0) && this._skillFacesFront()) return false;
-    return this.alive || dieClipDur(typeof a.spineEntry === 'function' ? a.spineEntry(id, this.info.skin ? { back: true, skin: this.info.skin } : { back: true }) : null) > 0;
+    return this.alive || dieClipDur(typeof a.spineEntry === 'function' ? a.spineEntry(id, this._displaySkin ? { back: true, skin: this._displaySkin } : { back: true }) : null) > 0;
   }
 
   /**
@@ -1948,7 +1966,7 @@ export class UnitView {
   _fallDur() {
     const a = this.ctx.assets;
     const id = this.info.spine || this.info.defId;
-    return a && typeof a.spineEntry === 'function' && id ? dieClipDur(a.spineEntry(id, { back: this._wantsBack() })) : 0;
+    return a && typeof a.spineEntry === 'function' && id ? dieClipDur(a.spineEntry(id, { back: this._wantsBack(), skin: this._displaySkin })) : 0;
   }
 
   /** Standing again (a redeploy, a revive): an operator facing UP gets its Back model back (this frame's update). */
@@ -2079,6 +2097,7 @@ export class UnitView {
     this.placed = true;
     const s = p.s;
     // fades
+    // below 0: still waiting for its arrival (the 联防 beam-in, render/app.js queueBeam) — hidden until then
     if (this.fadeIn < 1) this.fadeIn = Math.min(1, this.fadeIn + dt * 4);
     // Spawn metadata can precede a first snapshot: an immediately loaded passenger is absent from it.
     let alpha = this._seen === false ? 0 : this.fadeIn;

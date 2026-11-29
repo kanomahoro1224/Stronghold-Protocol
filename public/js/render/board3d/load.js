@@ -29,7 +29,10 @@ export function loadThree(url = THREE_URL) {
     if (threeFailures >= 3) return Promise.resolve(null);
     const source = new URL(url, import.meta.url);
     if (threeFailures) source.searchParams.set('sp-retry', String(threeFailures));
-    const pending = import(/* @vite-ignore */ source.href).then((m) => (m && m.WebGLRenderer ? m : null), () => null).then((m) => {
+    // Keep the first/default import visible to Vite. Only recovery URLs and custom test/tool URLs use native imports.
+    const loading = url === THREE_URL && !threeFailures
+      ? import('/vendor/three.module.js') : import(/* @vite-ignore */ source.href);
+    const pending = loading.then((m) => (m && m.WebGLRenderer ? m : null), () => null).then((m) => {
       if (!m && threePromise === pending) { threePromise = null; threeFailures++; }
       return m;
     });
@@ -101,6 +104,7 @@ export async function boardArtListed(assets) {
 }
 
 async function fetchText(url) {
+  // 场景包只用本机 static 路径（localUrl），不经过 CDN 传输层：按上游直接 fetch。
   try { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? await r.text() : null; } catch { return null; }
 }
 async function fetchJson(url) {

@@ -2,9 +2,12 @@
 // community request, 2026-10-07). Re-exported from ../gameLogic.js.
 
 import { isObj } from './shared.js';
+import { t } from '../../../../shared/i18n.js';
 
 
-// ---- the key map ------------------------------------------------------------------------------------------------
+// ---- the key map (upstream v0.3.3) ------------------------------------------------------------------------------
+// The fork's own editable bindings (DEFAULT_SHORTCUTS / sanitizeShortcuts / shortcutLabel) stay below as a
+// compatibility layer: both maps are looked up by shortcutFor, so the branch UI keeps working unchanged.
 
 /** The rebindable shortcuts in the settings' order (the ready key also pauses / resumes a solo battle). Esc is fixed. */
 export const HOTKEY_ACTIONS = Object.freeze(['buy', 'refresh', 'freeze', 'levelUp', 'retreat', 'sell', 'ready']);
@@ -139,6 +142,10 @@ export function captureHotkey(e) {
   return code ? { kind: 'key', code } : { kind: 'refuse', reason: 'reserved', name };
 }
 
+// The branch map (viewEnemies / pause …) is told apart from the upstream map (buy / …) by its own actions: the
+// branch's settings store always carries them, so a map without them is looked up as the upstream key map.
+const isHotkeyMap = (m) => !Object.hasOwn(m, 'viewEnemies') && !Object.hasOwn(m, 'pause');
+
 
 // ---- keyboard ---------------------------------------------------------------------------------------------------
 
@@ -152,14 +159,31 @@ export function captureHotkey(e) {
  * @param {any} [keys] the player's map (settings `keys`)
  * @returns {'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready'|'escape'|null}
  */
-export function shortcutFor(e, keys = DEFAULT_HOTKEYS) {
+export function shortcutFor(e, shortcuts = null) {
   if (!e || e.ctrlKey || e.metaKey || e.altKey) return null;
   const t = e.target;
   const tag = t && typeof t.tagName === 'string' ? t.tagName.toUpperCase() : '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return null;
   if (e.key === 'Escape') return 'escape';
   if (e.repeat) return null;
-  return actionForKey(e, keys);
+  const configured = shortcuts && typeof shortcuts === 'object' ? shortcuts : null;
+  // The upstream v0.3.3 map (buy / refresh / freeze / levelUp / retreat / sell / ready) and the branch map
+  // (viewEnemies / pause …) are both accepted: the settings UI keeps the upstream store, GameScreen the branch one.
+  if (configured && isHotkeyMap(configured)) return actionForKey(e, configured);
+  const code = e.code || '';
+  const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+  if (configured) {
+    for (const [act, binding] of Object.entries(configured)) if (binding && (code === binding || (!code && key === binding.toLowerCase()))) return act;
+  } else {
+    // Compatibility for pure helper callers from older clients; GameScreen always passes the persisted defaults.
+    if (code === 'KeyR' || key === 'r') return 'refresh';
+    if (code === 'KeyF' || key === 'f') return 'freeze';
+    if (code === 'KeyD' || key === 'd') return 'levelUp';
+    if (code === 'KeyQ' || key === 'q') return 'retreat';
+    if (code === 'KeyX' || key === 'x') return 'sell';
+    if (code === 'Space' || key === ' ') return 'ready';
+  }
+  return null;
 }
 
 /**
@@ -168,8 +192,7 @@ export function shortcutFor(e, keys = DEFAULT_HOTKEYS) {
  * @param {{ key?: string, code?: string }} e
  * @param {any} [keys] the player's map
  */
-export const facingSwallows = (e, keys = DEFAULT_HOTKEYS) => e?.key === ' ' || actionForKey(e, keys) != null;
-
+export const facingSwallows = (e, keys = DEFAULT_SHORTCUTS) => e?.key === ' ' || shortcutFor(e, keys) != null;
 // what a focused element is when Enter would activate it (a button, a link, a form field, an ARIA control)
 const CONTROL = 'button, a[href], input, select, textarea, summary, [contenteditable=""], [contenteditable="true"], '
   + '[role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"]';
@@ -214,14 +237,31 @@ export function shortcutBlocked(act, { modal = false, drawer = false } = {}) {
   return !!drawer && act !== 'escape';
 }
 
-/**
- * Prep shortcuts (buy, refresh, freeze, level-up, retreat, sell, ready) stay idle for a spectator, an eliminated
- * player, someone watching another board, or a seat on AI autopilot (local 暂离 or the server's autoplay). Esc, and
- * a living solo player's battle pause, are the caller's and are not decided here. A missing flag is not that state.
- * @param {{ spectator?: boolean, alive?: boolean, watchingOther?: boolean, away?: boolean, autoplay?: boolean }|null|undefined} s
- * @returns {boolean}
- */
+export const DEFAULT_SHORTCUTS = Object.freeze({
+  viewEnemies: 'KeyW', freeze: 'KeyS', refresh: 'KeyR', ready: 'KeyC', sell: 'KeyX', retreat: 'KeyQ', levelUp: 'KeyG', pause: 'Space',
+});
+
+export const sanitizeShortcuts = (raw) => {
+  const source = isObj(raw) ? raw : {};
+  const out = {};
+  for (const action of SHORTCUT_ACTIONS) {
+    const v = source[action];
+    out[action] = typeof v === 'string' && /^[A-Za-z][A-Za-z0-9]+$/.test(v) ? v : DEFAULT_SHORTCUTS[action];
+  }
+  return out;
+};
+
+export const shortcutLabel = (shortcuts, action) => {
+  const code = shortcuts?.[action] || DEFAULT_SHORTCUTS[action];
+  if (code === 'Space') return t('空格');
+  if (code?.startsWith('Key')) return code.slice(3);
+  if (code?.startsWith('Digit')) return code.slice(5);
+  if (code?.startsWith('Arrow')) return t('方向{0}', { 0: code.slice(5) });
+  return code || '';
+};
+
+const SHORTCUT_ACTIONS = Object.keys(DEFAULT_SHORTCUTS);
+
 export function prepShortcutsSuspended(s) {
-  if (!s || typeof s !== 'object') return false;
-  return s.spectator === true || s.alive === false || s.watchingOther === true || s.away === true || s.autoplay === true;
+  return !!s && (s.spectator === true || s.alive === false || s.watchingOther === true || s.away === true || s.autoplay === true);
 }

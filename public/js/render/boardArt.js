@@ -7,33 +7,32 @@
 // `map/autochess → TX_autochessi_D`; its crop table `tiles.json` sits next to it (written by
 // tools/crop-board-atlas.mjs). Every image referenced by the table is loaded through the shared image cache; a
 // missing image drops only the materials that use it. Everything is cached per page (one load for every view).
-// A table image is fetched at the URL the manifest lists for the same texture (sourceUrl), so the 3D board
-// (board3d/load.js, which reads the manifest only) and this art share one download — also when the manifest lists
-// the WebP copy tools/local-extract writes and the table still names the PNG.
+
+import { ASSETS_CDN } from '../asset-cdn.js';
+import { rewriteAssetPaths } from '../../../shared/cdn.js';
+import { artTransport } from '../resourceNetwork.js';
 
 let cached = null;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** The manifest group of the board textures (and of their crop table). */
 export const BOARD_GROUP = 'map/autochess';
 
-/**
- * URL of a crop-table image: the local-art manifest's entry for the same texture (group `BOARD_GROUP`, name = the
- * file name without its extension), else the table's own path.
- * @param {any} assets store of public/js/assets.js
- * @param {string} path tiles.json `source[k].path`
- */
+/** Prefer the manifest's PNG/WebP texture for a local crop-table path; explicit external URLs stay untouched. */
 export function sourceUrl(assets, path) {
+  if (!/^\/assets\/local\/map\/autochess\/[^/]+$/.test(path)) return path;
   const name = path.replace(/^.*\//, '').replace(/\.[^.]*$/, '');
   const listed = name && typeof assets?.localUrl === 'function' ? assets.localUrl(BOARD_GROUP, name) : null;
   return typeof listed === 'string' && listed ? listed : path;
 }
 
-/** @param {any} assets store of public/js/assets.js (needs local(), localUrl(), image()) */
-export function loadBoardArt(assets) {
+/**
+ * @param {any} assets store of public/js/assets.js (needs local(), localUrl(), image())
+ * @param {{ assetsCdn?: string }} [options] runtime CDN by default; injectable for tests.
+ */
+export function loadBoardArt(assets, { assetsCdn = ASSETS_CDN } = {}) {
   if (cached) return cached;
-  cached = (async () => {
+  const pending = cached = (async () => {
     if (!assets || typeof assets.local !== 'function' || typeof assets.image !== 'function') return null;
     const manifest = await assets.local().catch(() => null);
     if (!manifest) return null;
@@ -42,20 +41,28 @@ export function loadBoardArt(assets) {
     const dir = atlasUrl.replace(/\/[^/]*$/, '');
     let tiles = null;
     try {
-      const res = await fetch(`${dir}/tiles.json`, { cache: 'no-cache' });
-      tiles = res.ok ? await res.json() : null;
+      tiles = JSON.parse(await (await artTransport.blob(`${dir}/tiles.json`)).text());
     } catch { tiles = null; }
     if (!isObj(tiles) || !isObj(tiles.materials) || !isObj(tiles.source)) return null;
+    // Share the 3D renderer's manifest-selected WebP instead of also downloading the crop table's PNG.
+    for (const entry of Object.values(tiles.source)) {
+      if (isObj(entry) && typeof entry.path === 'string') entry.path = sourceUrl(assets, entry.path);
+    }
+    // Unlisted fallback paths still need the same CDN rewrite as manifests.
+    rewriteAssetPaths(tiles.source, assetsCdn);
     const images = {};
     await Promise.all(Object.entries(tiles.source).map(async ([k, s]) => {
-      const url = isObj(s) && typeof s.path === 'string' && s.path ? sourceUrl(assets, s.path) : null;
+      const url = isObj(s) && typeof s.path === 'string' ? s.path : null;
       if (!url) return;
-      const img = await assets.image(url).catch(() => null);
+      const img = await assets.image(url, { retry: true }).catch(() => null);
       if (img && img.width > 0) images[k] = img;
     }));
     if (!images.D) return null;
     return { key: `${atlasUrl}#${tiles.version || 0}`, tiles, images };
-  })().catch(() => null);
+  })().catch(() => null).then((art) => {
+    if (!art && cached === pending) cached = null;
+    return art;
+  });
   return cached;
 }
 

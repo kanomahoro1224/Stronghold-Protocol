@@ -455,6 +455,8 @@ export class BoardScene {
     const piece = this.stage?.scenePiece || null;
     if (pieces !== !!piece) return false;
     for (const c of pack.chunks || []) {
+      // The extractor retains disabled, ungrouped objects as 'inactive'. Their bounds can overlap the boss area
+      // (notably its untextured survival-shadow planes), but a camera switch must never activate them.
       if (pieces ? c.group !== piece.group : c.group && !sceneGroupVisible(pack.groups?.[c.group], this.area, c.group)) continue;
       const info = infos[c.material] || null;
       const mk = sceneMaterialKey(c, info);
