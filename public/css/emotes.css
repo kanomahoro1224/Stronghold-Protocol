@@ -135,8 +135,10 @@
 .ebubble .eart { width: 100%; height: 100%; }
 
 /* Left view switcher; emotes/history share one content area above a persistent composer. */
+/* The chat shell stacks at the same layer as .ewheel__panel (7), above the team panel's 同盟盟约速查 strip
+   (.team__fly, z-index 6), so the strip never covers the composer or takes its taps. */
 .ewheel__dialog {
-  position: absolute; left: -.15rem; bottom: calc(100% + .02rem); z-index: 5;
+  position: absolute; left: -.15rem; bottom: calc(100% + .02rem); z-index: 7;
   width: 3.13rem;
 }
 .ewheel__dialog .ewheel__panel { position: relative; left: auto; bottom: auto; margin: 0 auto; }
