@@ -14,8 +14,7 @@
 // Enter work the same way). While the pick is in flight the card shows a "选择中" strip with a sweeping bar (never a
 // spinner over its text — user playtest #3 item 9), dropped as soon as the pick shows in m.public (spBusy itself resets
 // when the request settles, ≤ 8 s, or the phase moves on). Untimed drafts (solo, a single-human match: sp.untimed) show
-// no countdown and say so. When the pick order comes round to the player, 轮到你选 drops in over the cards (the event's
-// video 10:08, ui/matchPlates.js TurnPopup); the selected card's frame and 确认选择 strip are white, as in the video.
+// no countdown and say so. The selected card's frame and its ☑ 确认选择 strip are white, as in the event's video (10:16).
 
 import { useEffect, useState } from '../../vendor/hooks.module.js';
 import { useSettings } from './settings.js';
@@ -134,7 +133,7 @@ export function armedCard(armed, sp, o) {
  * @param {{ pub:any, sp:any, myId:string, solo:boolean, personal?:boolean, onPick:(idx:number)=>void, busyIdx?:number|null, total?:number|null }} props
  */
 export function ChoiceOverlay(props) {
-  const { sp, myId, solo, personal = false, busyIdx = null, onPick } = props;
+  const { sp, myId, solo, busyIdx = null, onPick } = props;
   const [sel, setSel] = useState(null);
   // 收起 (the official 机密商店 has it at the right edge, BV13LWM6BEvY match 9 29:44): the board shows through until 展开;
   // a new draft opens expanded again

@@ -28,7 +28,6 @@ import { useEffect, useState } from '../../vendor/hooks.module.js';
 import { pwaInstall } from '../pwa.js';
 import { html, Icon, Button, alertDialog } from './components.js';
 import { t } from '../../../shared/i18n.js';
-import { updateManagementViewport } from './managementScale.js';
 
 /** A touch held this long without moving opens the detail (contextmenu) on DOM controls. */
 export const LONG_PRESS_MS = 520;
@@ -382,10 +381,7 @@ export function installDeviceSupport(win = globalThis) {
     for (const [k, v] of Object.entries(cls)) root.classList.toggle(k, v);
   };
   apply();
-  // (orientation: portrait) is in this list on purpose: the rotate hint's class must follow the VIEWPORT, and some
-  // browsers (notably Android WebViews) fire neither orientationchange nor screen.orientation's change, which left
-  // sp-rotatable stuck on and the 请将设备横屏 cover up after the device had been turned.
-  for (const q of ['(any-pointer: coarse)', '(pointer: coarse)', '(any-hover: hover)', '(prefers-reduced-motion: reduce)', '(display-mode: standalone)', '(orientation: portrait)']) {
+  for (const q of ['(any-pointer: coarse)', '(pointer: coarse)', '(any-hover: hover)', '(prefers-reduced-motion: reduce)', '(display-mode: standalone)']) {
     let m = null;
     try { m = win.matchMedia?.(q); } catch { m = null; }
     if (!m) continue;
@@ -397,12 +393,10 @@ export function installDeviceSupport(win = globalThis) {
   const setVh = () => {
     const h = win.visualViewport?.height || win.innerHeight || 0;
     if (h > 0) root.style.setProperty('--sp-vh', `${h / 100}px`);
-    updateManagementViewport(win);
   };
   setVh();
   on(win, 'resize', setVh, { passive: true });
   on(win.visualViewport, 'resize', setVh, { passive: true });
-  on(win.visualViewport, 'scroll', setVh, { passive: true });
 
   // rotation: the new viewport size settles a few frames late on iOS → one more resize after it settles
   let rotTimer = 0;
@@ -462,12 +456,6 @@ export function installDeviceSupport(win = globalThis) {
     updateRotateHintPwaI18n(doc);
     offs.push(pwaInstall.subscribe((available) => { pwaBtn.hidden = !available; }));
     on(pwaBtn, 'click', () => { pwaInstall.request(); });
-  }
-
-  const fullscreenBtn = doc?.getElementById?.('rotate-hint-fullscreen');
-  if (fullscreenBtn) {
-    fullscreenBtn.hidden = !fullscreen.supported(win);
-    on(fullscreenBtn, 'click', () => { fullscreen.enter(win); });
   }
 
   installed = () => { for (const off of offs.splice(0)) { try { off(); } catch { /* ignore */ } } clearTimeout(rotTimer); installed = null; };

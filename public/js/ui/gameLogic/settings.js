@@ -1,5 +1,3 @@
-import { normalizePreloadVoiceLang } from '../../resources/common.js';
-import { normalizeFrameRate } from '../../frameRate.js';
 // ui/gameLogic/settings.js — settings defaults and sanitising. Re-exported from ../gameLogic.js.
 
 import { VOICE_LANGS, sanitizeVoiceOverrides } from '../../voicePrefs.js';
@@ -27,45 +25,29 @@ import { DEFAULT_HOTKEYS, sanitizeHotkeys } from './shortcuts.js';
  */
 export const TEXT_SIZES = Object.freeze(['sm', 'md', 'lg', 'xl']);
 
-/**
- * The skins of 设置 →「界面主题」 (uiTheme, applied by ui/settings.js applyUiTheme → `<html data-ui-theme>`):
- * 'default' is this branch's own dark interface, 'glass' is the 液态玻璃 skin (css/glass.css — the layered
- * highlight structure of yzrt-master's pure-CSS liquid glass, retuned for a dark backdrop). A skin only paints:
- * no layout value, no readable font-size and no `--t` changes with it, so the two can be swapped at any moment.
- */
-export const UI_THEMES = Object.freeze(['default', 'glass']);
-
 /** keys: the in-match shortcuts' key map (ui/gameLogic/shortcuts.js; settings → 快捷键). voiceLang: VOICE_LANGS.
  *  voiceNative: the 本土语言 switch (default off). textSize: TEXT_SIZES (css/theme.css `--t`, applied by ui/settings.js
- *  applyTextSize). uiTheme: UI_THEMES (applied by ui/settings.js applyUiTheme). ammoEnergyCount: 设置「显示弹药与能量数量」 —
- *  the rounds left / the magazine under an ammo skill's bar and a 秘术师's stored attack energies as stored/cap
- *  (render/units.js). One switch for the old 「弹药数量」 (`ammoCount`, PR #552) and 「秘术师能量」 (`mysticEnergy`, PR #636);
- *  off by default: the official HUD has neither number. A profile that still has either old key `true` migrates to on;
- *  those keys are not written back. [ASSUMED] a stored boolean `ammoEnergyCount` wins over the old keys, so turning the
- *  merged switch off stays off.
+ *  applyTextSize). ammoEnergyCount: 设置「显示弹药与能量数量」 — the rounds left / the magazine under an ammo skill's
+ *  bar and a 秘术师's stored attack energies as stored/cap (render/units.js). One switch for the old 「弹药数量」
+ *  (`ammoCount`, PR #552) and 「秘术师能量」 (`mysticEnergy`, PR #636); off by default: the official HUD has neither
+ *  number. A profile that still has either old key `true` migrates to on; those keys are not written back.
+ *  [ASSUMED] a stored boolean `ammoEnergyCount` wins over the old keys, so turning the merged switch off stays off.
  *  bondTimers: selected-unit timed bond readouts (#746), off by default. [ASSUMED] Convenience HUD absent from
  *  the official game; maintainer approved 2026-10-18. Stored with the other preferences in sp.pref.settings.
  *  combatMetrics: 设置「作战统计」 (PR #618), off by default: the official HUD has no such panel.
  *  watchDuringBattle: 设置「作战中查看队友」 (PR #971), off by default: while the own battle still runs, a teammate row
  *  may open that field (or the other boss group) — a second simulation in this page (battle/observe.js observeTarget).
  *  After the own battle, watching needs no switch. A pure client preference (never sent).
- *  prepDeployFold: 设置「部署时收起商店」 — picking up a piece on the own prep board folds the shop
- *  (GitHub #602, PR #646). Default off (the maintainer's decision of 2026-11-02: the fold changed the shop and the
- *  camera under the player's hands, so it is opt-in). Only an explicit true turns it on. 'partial' (#692): keep the
- *  shop at 70%, with halfway camera offsets — an explicit middle level.
- *  deployZoom: 设置「部署时镜头缩放」 — the same interaction zooms the own prep board to the shop-collapsed framing
- *  (the fork's own `deploymentZoom`, restored on 2026-11-02 as its own switch next to 部署时收起商店: folding the shop
- *  bar and moving the camera are two different changes, and either can be wanted alone). Default off, only an explicit
- *  true turns it on. `prepDeployFold` is the fold alone, this is the camera alone; with both off a pickup changes
- *  neither.
+ *  prepDeployFold: 设置「部署时收起商店」 — picking up a piece on the own prep board folds the shop and zooms
+ *  (GitHub #602, PR #646). Default on (the 0.3.0 behaviour). Off: the pickup changes neither the shop's fold nor the
+ *  camera. #692 adds 'partial': keep the shop at 70%, with halfway camera offsets. [ASSUMED] this middle level.
+ *  [ASSUMED] the label; only an explicit false turns it off (a missing or junk value stays on).
  *  officialFx: 设置「官方特效」 (0.3.0, render/vfx): 'auto' (完整 on a desktop, 精简 on a touch device — render/vfx/tier.js),
  *  'off', 'lite' (精简), 'full' (完整); only shown when effects were extracted from the local client.
  *  otherSkins: 设置「显示其他玩家的皮肤」 (docs/SKINS.md), ON by default — draw the appearance another player chose instead
  *  of the operator's own model. A pure client preference (never sent): off, only this player's own pieces wear a skin.
- *  fpsLimit: normalizeFrameRate (frameRate.js) — the render loop's cap, 0 = uncapped. Shortcuts persist separately.
- *  preload / preloadOptional / preloadVoiceLang: the asset preload panel (docs/ASSETS.md「Preload」).
- *  uiTheme: 设置「界面主题」 (docs/THEMES.md): 'default' is the built-in 卫戍协议终端, 'glass' the 液态玻璃 skin
- *  (css/glass.css), or a theme pack id. Stored in this browser only — never sent, and it does not change a match.
+ *  uiTheme: 设置「界面主题」 (docs/THEMES.md). Empty is the built-in 卫戍协议终端. A stored id is this browser's
+ *  pack only — never sent, and it does not change a match.
  *  shopMarkSkill / shopMarkStandIn / shopMarkProgress: 设置 → 外观「卡面标记」 (the canvas shop's DOM
  *  overlay): the skill badge, 替补 / 自选, and the 可晋升 + owned-copy pips together. All on by default; only an
  *  explicit false hides a group. The DOM shop bar keeps its own marks: these switches belong to the canvas
@@ -74,7 +56,7 @@ export const UI_THEMES = Object.freeze(['default', 'glass']);
  *  tab while an offer is pending (the DOM bar's reminder pill has no canvas counterpart). Off by default: folding
  *  means "show me the board", so refresh/freeze and the reward pill all fold away unless the player asks otherwise.
  */
-export const DEFAULT_SETTINGS = Object.freeze({ bgm: 0.6, sfx: 0.8, voice: 0.8, voiceLang: 'cn', voiceNative: false, voiceOverrides: Object.freeze({}), muted: false, damageNumbers: true, officialDamageNumbers: false, ammoEnergyCount: false, fullscreenWakeLock: false, bondTimers: false, combatMetrics: false, watchDuringBattle: false, prepDeployFold: false, deployZoom: false, quality: 'high', officialFx: 'auto', otherSkins: true, textSize: 'sm', uiTheme: 'default', themeMotion: true, fpsLimit: 0, preload: false, preloadOptional: false, preloadVoiceLang: Object.freeze(['cn']), arknightsCursor: false, keys: DEFAULT_HOTKEYS, shopMarkSkill: true, shopMarkStandIn: true, shopMarkProgress: true, shopFoldRewardHint: false });
+export const DEFAULT_SETTINGS = Object.freeze({ bgm: 0.6, sfx: 0.8, voice: 0.8, voiceLang: 'cn', voiceNative: false, voiceOverrides: Object.freeze({}), muted: false, damageNumbers: true, officialDamageNumbers: false, ammoEnergyCount: false, fullscreenWakeLock: false, bondTimers: false, combatMetrics: false, watchDuringBattle: false, prepDeployFold: true, quality: 'high', officialFx: 'auto', otherSkins: true, textSize: 'sm', uiTheme: '', themeMotion: true, arknightsCursor: false, keys: DEFAULT_HOTKEYS, shopMarkSkill: true, shopMarkStandIn: true, shopMarkProgress: true, shopFoldRewardHint: false });
 const QUALITIES = ['high', 'medium', 'low'];
 /** The values of 设置「官方特效」 (render/vfx/tier.js OFFICIAL_FX). Display order in the dialog is low / medium / high. */
 export const OFFICIAL_FX_MODES = Object.freeze(['auto', 'off', 'lite', 'full']);
@@ -91,11 +73,10 @@ function ammoEnergyCountOf(r) {
 }
 
 /**
- * Sanitize persisted settings. Retired keys `ammoCount`, `mysticEnergy` and `deploymentZoom` are read here and never
- * returned under the old names.
+ * Sanitize persisted settings. Retired keys `ammoCount` and `mysticEnergy` are read here and never returned.
  * @param {any} raw
- * @returns {{ bgm: number, sfx: number, voice: number, voiceLang: 'cn'|'jp'|'en'|'kr', voiceNative: boolean, voiceOverrides: Record<string, string>, muted: boolean, damageNumbers: boolean, officialDamageNumbers: boolean, ammoEnergyCount: boolean, fullscreenWakeLock: boolean, bondTimers: boolean, combatMetrics: boolean, watchDuringBattle: boolean, prepDeployFold: boolean|'partial', deployZoom: boolean, quality: 'high'|'medium'|'low', fpsLimit: number, preload: boolean, preloadOptional: boolean, preloadVoiceLang: string[], officialFx: 'auto'|'off'|'lite'|'full', otherSkins: boolean,
- *   arknightsCursor: boolean, textSize: 'sm'|'md'|'lg'|'xl', uiTheme: string, themeMotion: boolean, keys: Record<'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready', string> }}
+ * @returns {{ bgm: number, sfx: number, voice: number, voiceLang: 'cn'|'jp'|'en'|'kr', voiceNative: boolean, voiceOverrides: Record<string, string>, muted: boolean, damageNumbers: boolean, officialDamageNumbers: boolean, ammoEnergyCount: boolean, fullscreenWakeLock: boolean, bondTimers: boolean, combatMetrics: boolean, prepDeployFold: boolean, quality: 'high'|'medium'|'low', officialFx: 'auto'|'off'|'lite'|'full', otherSkins: boolean,
+ *   watchDuringBattle: boolean, arknightsCursor: boolean, textSize: 'sm'|'md'|'lg'|'xl', uiTheme: string, themeMotion: boolean, keys: Record<'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready', string> }}
  */
 const THEME_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
@@ -122,22 +103,14 @@ export function sanitizeSettings(raw) {
     bondTimers: r.bondTimers === true,
     combatMetrics: typeof r.combatMetrics === 'boolean' ? r.combatMetrics : DEFAULT_SETTINGS.combatMetrics,
     watchDuringBattle: r.watchDuringBattle === true,
-    prepDeployFold: r.prepDeployFold === 'partial' ? 'partial' : typeof r.prepDeployFold === 'boolean' ? r.prepDeployFold : false,
-    // the fork's own 部署时镜头缩放: the retired `deploymentZoom` key is read here (a profile written before the merge
-    // keeps its choice) and never written back under the old name.
-    deployZoom: typeof r.deployZoom === 'boolean' ? r.deployZoom : r.deploymentZoom === true,
+    prepDeployFold: r.prepDeployFold === 'partial' ? 'partial' : typeof r.prepDeployFold === 'boolean' ? r.prepDeployFold : true,
     fullscreenWakeLock: typeof r.fullscreenWakeLock === 'boolean' ? r.fullscreenWakeLock : DEFAULT_SETTINGS.fullscreenWakeLock,
     quality: QUALITIES.includes(r.quality) ? r.quality : DEFAULT_SETTINGS.quality,
-    fpsLimit: normalizeFrameRate(r.fpsLimit),
-    // optional asset preload (docs/ASSETS.md「Preload」): off unless the player turned it on
-    preload: typeof r.preload === 'boolean' ? r.preload : DEFAULT_SETTINGS.preload,
-    preloadOptional: typeof r.preloadOptional === 'boolean' ? r.preloadOptional : DEFAULT_SETTINGS.preloadOptional,
-    preloadVoiceLang: normalizePreloadVoiceLang(r.preloadVoiceLang, r.voiceLang),
     officialFx: OFFICIAL_FX_MODES.includes(r.officialFx) ? r.officialFx : DEFAULT_SETTINGS.officialFx,
     otherSkins: r.otherSkins !== false,
     textSize: TEXT_SIZES.includes(r.textSize) ? r.textSize : DEFAULT_SETTINGS.textSize,
     arknightsCursor: r.arknightsCursor === true,
-    uiTheme: r.uiTheme === 'default' || r.uiTheme === 'glass' || (typeof r.uiTheme === 'string' && THEME_ID.test(r.uiTheme)) ? r.uiTheme : DEFAULT_SETTINGS.uiTheme,
+    uiTheme: uiThemeOf(r.uiTheme),
     // 主题动画: the official packs' looping tweens and clips (ui/prefab); off draws them still
     themeMotion: r.themeMotion !== false,
     // 卡面标记 (the canvas shop's DOM overlay): on unless the player switches a group off

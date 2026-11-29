@@ -49,7 +49,7 @@ import { TurnBanner, TURN_BANNER_LATE_MS } from '../ui/turnBanner.js';
 import { onBootArt, preloadBootArt } from '../ui/protocolBoot.js';
 import { reducedMotion } from '../ui/device.js';
 import { useRise } from '../ui/transitions.js';
-import { cardStore, cardOperators, cardContext, cardSkinPlayers, rosterOperators, seatOperator, seatCardSkin, seatArtSrc } from '../ui/seatArt.js';
+import { CARD_KEY, cardStore, cardOperators, cardContext, cardSkinPlayers, rosterOperators, seatOperator, seatCardSkin, seatArtSrc } from '../ui/seatArt.js';
 import { CARD_ROSTER } from '../../../shared/cardRoster.js';
 import { operatorCharIds } from '../../../shared/protocol.js';
 import { skinsStore, SKINS_KEY } from '../ui/skins.js';
@@ -387,7 +387,7 @@ export function BandDraftScreen({ held = null } = {}) {
   }, [gd.ready, gd.backups, roster, rosterState, data.locale()]);
   const matchOps = useMemo(() => operatorCharIds({ chess: data.getRaw('chess'), backups: data.getRaw('backups') }), [gd.ready, gd.backups]);
   const skinPlayers = useMemo(() => cardSkinPlayers(players, roomSeats, matchOps), [pub, roomSeats, matchOps]);
-  const myCard = useStore((s) => s.charId, Object.is, cardStore);
+  const myCard = useStore((s) => s[CARD_KEY], Object.is, cardStore);
   const localSkins = useStore((s) => s[SKINS_KEY], Object.is, skinsStore);
   const otherSkins = useStore((s) => s.otherSkins !== false, Object.is, settingsStore);
   const artOf = (p) => {

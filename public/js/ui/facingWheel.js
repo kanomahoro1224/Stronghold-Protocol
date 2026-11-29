@@ -27,8 +27,8 @@ import { html } from './components.js';
 import { LocalSprite } from './gameComponents.js';
 import { DIRS, DIR_LABEL, DEAD_ZONE_TILES, dirFromDelta, dirFromKey, rangeTiles, normDir, boardDir, viewMirrored } from './facing.js';
 import { facingSwallows, facingEnter } from './gameLogic.js';
-import { settingsStore, shortcutsStore } from './settings.js';
 import { rangeStyle } from './rangeStyle.js';
+import { settingsStore } from './settings.js';
 import { t } from '../../../shared/i18n.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -260,7 +260,7 @@ export function FacingWheel({ view, row, col, grid, healing = false, name = '', 
         return;
       }
       // no ready / shop while choosing: Space and every key of the player's map (设置 → 快捷键)
-      if (facingSwallows(e, shortcutsStore.get())) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (facingSwallows(e, settingsStore.get().keys)) { e.preventDefault(); e.stopImmediatePropagation(); }
     };
     window.addEventListener('keydown', onKey, true);
     try { rootRef.current?.focus({ preventScroll: true }); } catch { /* no focus: Enter still follows whatever has it */ }

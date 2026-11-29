@@ -17,8 +17,6 @@
 import { compileEffect } from './effect.js';
 import { FX_LIST_URL, loadFxList } from './available.js';
 import { setIndexVersion } from './mounts.js';
-import { rewriteAssetPaths } from '../../../../shared/cdn.js';
-import { ASSETS_CDN } from '../../asset-cdn.js';
 import { mergePluginFx } from './pluginLibrary.js';
 const MAX_PARALLEL = 8;
 
@@ -82,7 +80,7 @@ export function normalizeMesh(m) {
 
 export class FxLibrary {
   /**
-   * @param {{ assets?: any, fetch?: typeof fetch, listUrl?: string, list?: any, assetsCdn?: string, decode?: (blob: Blob) => Promise<any> }} [opts]
+   * @param {{ assets?: any, fetch?: typeof fetch, listUrl?: string, list?: any, decode?: (blob: Blob) => Promise<any> }} [opts]
    */
   constructor(opts = {}) {
     this.assets = opts.assets || null;
@@ -90,7 +88,6 @@ export class FxLibrary {
     this.fetch = opts.fetch || this._defaultFetch;
     this.listUrl = opts.listUrl || FX_LIST_URL;
     this.list = isObj(opts.list) ? opts.list : null;
-    this.assetsCdn = opts.assetsCdn ?? ASSETS_CDN;
     this.groups = null;
     this._init = null;
     this._index = null;
@@ -128,12 +125,8 @@ export class FxLibrary {
         const g = isObj(local?.groups) ? local.groups : null;
         if (g && isObj(g['fx/prefabs']) && Object.keys(g['fx/prefabs']).length) groups = { fx: g.fx || {}, 'fx/prefabs': g['fx/prefabs'], 'fx/tex': g['fx/tex'] || {}, 'fx/mesh': g['fx/mesh'] || {} };
       }
-      // A static data CDN serves raw manifests, unlike the game server's rewritten view.
-      // Include fallback/injected lists and half textures without mutating shared manifest data.
+      this.groups = groups && isObj(groups['fx/prefabs']) ? groups : null;
       this.pluginFx = mergePluginFx(null, this.assets?.manifest?.fx);
-      this.groups = groups && isObj(groups['fx/prefabs'])
-        ? this.assetsCdn ? rewriteAssetPaths(structuredClone(groups), this.assetsCdn) : groups
-        : null;
       if (this.pluginFx.descriptors.size) {
         this.groups ||= { fx: {}, 'fx/prefabs': {}, 'fx/tex': {}, 'fx/mesh': {} };
         this.groups = { ...this.groups, 'fx/tex': { ...this.groups['fx/tex'], ...this.pluginFx.textures } };

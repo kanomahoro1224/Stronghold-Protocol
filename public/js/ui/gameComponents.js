@@ -245,7 +245,6 @@ export const GLYPHS = Object.freeze({
   gear: gearPath(),
   eye: 'M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
   emote: 'M8.2 2h7.6L22 8.2v7.6L15.8 22H8.2L2 15.8V8.2zM8.5 8.5v3h2v-3zm5 0v3h2v-3zM7.8 14.2a5.5 5.5 0 0 0 8.4 0l-1.5-1.3a3.5 3.5 0 0 1-5.4 0z',
-  history: 'M12 3a9 9 0 1 1-8.6 11.7l1.9-.6A7 7 0 1 0 6.4 7.8L9 10H2V3l2.8 2.8A9 9 0 0 1 12 3zM11 7h2v5.4l3.3 2-1 1.7L11 13.5z',
   dp: 'M13 2 4 13.5h6.2L9 22l11-12.5h-6.4z',
   skull: 'M12 2a8.5 8.5 0 0 0-5 15.4V21h3v-2h1v2h2v-2h1v2h3v-3.6A8.5 8.5 0 0 0 12 2zM8.5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
@@ -324,11 +323,11 @@ export function RichTip({ text, children, placement = 'top' }) {
 }
 
 /**
- * Seat-coloured player avatar: optional cosmetic image, else band icon when picked, else glyph/robot.
- * @param {{ player: any, size?: 'sm'|'md', self?: boolean, class?: string, avatar?: string|null }} props
+ * Seat-coloured player avatar: band icon when a band is picked, else glyph/robot.
+ * @param {{ player: any, size?: 'sm'|'md', self?: boolean, class?: string }} props
  */
-export function PlayerAvatar({ player, size = 'md', self = false, class: cls, avatar = null }) {
-  const src = avatar || (player?.bandId ? bandIconUrl(data.get('assets'), player.bandId) : null);
+export function PlayerAvatar({ player, size = 'md', self = false, class: cls }) {
+  const src = player?.bandId ? bandIconUrl(data.get('assets'), player.bandId) : null;
   const glyph = [...(player?.name || '').trim()][0] || '?';
   const dead = player?.alive === false || player?.status === 'dead';
   const left = player?.status === 'left';

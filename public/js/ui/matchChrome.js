@@ -13,7 +13,6 @@ import { store, useStore, shallowEqual, emptyMatch, createStore, isSpectating } 
 import { GIcon } from './gameComponents.js';
 import { GuideButton } from './guide.js';
 import { recordQuit } from './stats.js';
-import { currentDemoId, currentDemoMatchId, finishDemo } from '../demoRecorder.js';
 import { t, tParts, N_ } from '../../../shared/i18n.js';
 import { TestMark } from './testConsole.js';
 import { ladderName } from './hud.js';
@@ -48,13 +47,6 @@ store.subscribe((s, prev) => { if (awayStore.get().away && awayEnds(s, prev)) aw
  */
 export async function quitMatch() {
   const before = store.get();
-  // Demo replay: its store room is the synthetic DEMO room, not a server match. The exit button must only leave
-  // playback — never send g.leave / room.leave, never finish a recorder, and never write 对局记录. Clearing the
-  // synthetic state makes demoReplay's own store subscription restore the screen it came from.
-  if (before.room?.code === 'DEMO') {
-    store.set({ room: null, match: emptyMatch() });
-    return;
-  }
   let left = false;
   try {
     try { await net.request('g.leave', {}); left = true; } catch (err) {
@@ -72,9 +64,7 @@ export async function quitMatch() {
   } finally {
     // (a settlement that arrived while the leave was in flight is the match's record already)
     if (left && !store.get().match.result) {
-      try { recordQuit(before, { demoId: currentDemoId(), matchId: currentDemoMatchId() }); } catch (err) { console.warn('[stats] quit record failed', err); }
-      // 本地 Demo 跟着一起收尾（没清完第一个回合的在 demoRecorder 里丢掉，见 keepsDemo）
-      finishDemo('quit');
+      try { recordQuit(before); } catch (err) { console.warn('[stats] quit record failed', err); }
     }
     // A failed request does not establish that the server released the seat. Keep the latest view for a retry
     // (or a reconnect), including a waiting-room update received after the match ended.
@@ -88,7 +78,6 @@ export async function quitMatch() {
  */
 export function ExitModal({ open, onClose, solo, onAway }) {
   const [busy, setBusy] = useState(null);
-  const demo = useStore((s) => s.room?.code === 'DEMO');
   // a spectator seat (community report #26) only leaves its seat: nothing of the match is given up
   const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
   const quit = async () => {
@@ -97,13 +86,6 @@ export function ExitModal({ open, onClose, solo, onAway }) {
     setBusy(null);
     onClose();
   };
-  if (demo) {
-    return html`<${Modal} open=${open} onClose=${onClose} tone="red" title=${t('退出 Demo')} micro="LEAVE DEMO" width="6.8rem"
-      actions=${html`<${Button} variant="secondary" onClick=${onClose}>${t('继续观看')}<//>
-        <${Button} variant="danger" icon="exit" loading=${busy === 'quit'} onClick=${quit}>${t('退出回放')}<//>`}>
-      <div class="exitm"><p>${t('退出回放只关闭这段 Demo，不会结束任何对局，也不会记录战绩。')}</p></div>
-    <//>`;
-  }
   if (spectator) {
     return html`<${Modal} open=${open} onClose=${onClose} tone="red" title=${t('离开观战')} micro="LEAVE SPECTATING" width="6.8rem"
       actions=${html`<${Button} variant="secondary" onClick=${onClose}>${t('取消')}<//>

@@ -9,8 +9,7 @@ import { AiTakeoverPanel } from '../ui/aiTakeover.js';
 // shop bar (prep), merge-reward and 机变 overlays, detail panel, enemy / match-info drawer, combat HUD
 // (DP, "作战结束，等待队友完成作战" + teammates' progress, observing pill, 联防 / 最终攻势 ‹ › camera halves),
 // phase banners — the round plate at 回合开始 and the 联防 plate (ui/matchPopups.js) —, the round's result box at SETTLE (官方「作战结束」 + 「全员无伤！」 / 「生命值减少 −N」 and the BATTLEOVER sound;
-// GitHub #235, PR #112), the boss / elimination / end plates (upstream ui/bossPlates.js + ui/downedPlate.js: 最终攻势
-// merging the survivors' LP, 隐秘核心已解锁, the match's end plate, 协议已失效), ticker, emote wheel + bubbles + 局内聊天,
+// GitHub #235, PR #112), ticker, emote wheel + bubbles,
 // settings, exit flow. Drag & drop from the view: pieceDrop on a board tile (also the piece's own tile) opens the
 // direction wheel (ui/facingWheel.js, research 09 §1.2) and its release sends g.move {uid, to, dir} (g.art {…, dir}
 // for 画卷); pieceDrop on a bench slot → g.move; items → g.equip (confirm when replacing) / g.art. Equipment
@@ -43,12 +42,10 @@ import { AiTakeoverPanel } from '../ui/aiTakeover.js';
 // flies the camera to the official shop-collapsed framing and unfolding back to the shop camera (public issue #5:
 // gameLogic prepCameraFor / foldCamera — never over the pen, a teammate's board or a battle; deferred while a piece is
 // dragged or its direction is chosen). A deploy is the other way round (GitHub #602, PR #646 by @Euqorab): picking up a
-// piece on the own prep board, and a legal drop's direction wheel, can fold the shop bar for as long as they last and
-// take that framing at once. Two separate switches (both off by default since 2026-11-02, the maintainer's decision:
-// the pickup used to move the bar and the camera under the player's hands): 设置「部署时收起商店」 folds the bar
-// (gameLogic deployFoldsShop), 设置「部署时镜头缩放」 takes the camera (deployZoomsBoard, the fork's own
-// `deploymentZoom` restored next to it) — either can be wanted alone. Turning one off mid-drag gives its half back on
-// that frame (gameLogic deployZoomStep / prepDeployCamera). Opening 敌方情报 while the piece is still held does not spend
+// piece on the own prep board, and a legal drop's direction wheel, fold the shop bar for as long as they last and zoom
+// to that framing at once (gameLogic deployFoldsShop) while 设置「部署时收起商店」 is on (the default). Off, the pickup
+// changes neither the shop's fold nor the camera. Turning it off mid-drag gives both back on that frame
+// (gameLogic deployZoomStep / prepDeployCamera). Opening 敌方情报 while the piece is still held does not spend
 // that frame: the zoom stays owed until the pen closes (deployZoomRemember). [ASSUMED] The player's own fold
 // state comes back after. The fold flights take FOLD_CAMERA_MS (render/app/tune.js), not the generic camera flight.
 // Equipment dropped on an operator whose two slots are used opens the equip-replace dialog (ui/equipReplace.js): the
@@ -117,8 +114,7 @@ import { EffectsList } from '../ui/effectsList.js';
 import { CombatHud } from '../ui/combatHud.js';
 import { LeaderRank, loadLeaderRankHidden, saveLeaderRankHidden, useLeaderRankSpot } from '../ui/leaderRank.js';
 import { CombatMetricsPanel } from '../ui/combatMetrics.js';
-import { SettingsModal, settingsStore, shortcutsStore, useSettings } from '../ui/settings.js';
-import { ConsoleModal } from '../ui/console.js';
+import { SettingsModal, settingsStore, useSettings } from '../ui/settings.js';
 import { ExitModal, AwayOverlay, awayStore } from '../ui/matchChrome.js';
 import { RoundPopup, PhasePopup, phasePopupOf, roundsToBoss, preloadPopupArt } from '../ui/matchPopups.js';
 import { usePrefabPack } from '../ui/prefab/view.js';
@@ -141,7 +137,7 @@ import {
   snapHud, activeBubbles, shortcutFor, shortcutBlocked, prepShortcutsSuspended, closesOnFieldPress, phaseTotalSeconds, homeFieldId, ownFieldId, normalizeSp, normalizePersonalChoice, sortedPlayers,
   terrainInfo, deviceInfo, deviceTipAt, noteDeviceUnits, deviceUnitsForEntry,
   countdownState, shopBlockReason, stageOverrides, effectiveStage, watchTarget, dropFailureReason,
-  previewEnemyKey, prepCamera, prepCameraFor, deployFoldsShop, deployZoomsBoard, deployZoomStep, deployZoomRemember, prepDeployCamera, deployFieldOf, fieldTile, panelSide, panelSlots, bondPopupPlace, unitLoadout, deployedRecord,
+  previewEnemyKey, prepCamera, prepCameraFor, deployFoldsShop, deployZoomStep, deployZoomRemember, prepDeployCamera, deployFieldOf, fieldTile, panelSide, panelSlots, bondPopupPlace, unitLoadout, deployedRecord,
   mergeTarget, mergeProgress, modeOffBonds, readyFundsPrompt, readyCommandPrompt, readyOverflowPrompt, readyPrompt, readyShopFold, ownerBandId, ownDiyRecord, ownStandIn, roundStartReplay, heldDraftPub,
 } from '../ui/gameLogic.js';
 import { toast } from '../ui/toasts.js';
@@ -176,14 +172,13 @@ import { DEFAULT_VERSION, roomPluginCs, shownVersion, versionContentStatus } fro
 import { VersionVote } from '../ui/versionVote.js';
 import { TestConsole } from '../ui/testConsole.js';
 
-// 作战统计 is opt-in (settings `combatMetrics`, default off). The runner does not import the settings store; this screen
-// pushes the switch. Outside a browser battleRunner is null, so this is a no-op.
+// 作战统计 is opt-in (settings `combatMetrics`, default off). The runner does not import the settings store;
+// this screen pushes the switch. Outside a browser battleRunner is null, so this is a no-op.
 if (battleRunner) {
   const applyCombatMetrics = (s) => battleRunner.setCombatMetrics(s?.combatMetrics === true);
   applyCombatMetrics(settingsStore.get());
   settingsStore.subscribe(applyCombatMetrics);
 }
-
 
 /**
  * The pre-game's end inside the official BATTLE_CHECK (activity_table autoChessData.enterStepList: BATTLE_CHECK, 协议启动,
@@ -261,10 +256,9 @@ export function GameScreen() {
 const inBattleCard = (d) => d?.kind === 'unit' || (d?.kind === 'device' && d.device?.unitId != null);
 
 // Theme plate art of a phase banner (docs/THEMES.md). 联防 is PhasePopup (`data-banner="coop"`), not this map.
-const THEME_PLATE = Object.freeze({ [PHASE.BATTLE_CHECK]: 'gameStart', [PHASE.PREP]: 'rest', [PHASE.SP_DRAFT]: 'effectChoose' });
+const THEME_PLATE = Object.freeze({ [PHASE.BATTLE_CHECK]: 'gameStart' });
 
 function MatchScreen() {
-  const settings = useSettings();
   const lang = useLang(); // a language switch remounts the shop host (canvas text + localized data)
   useDocClass('sp-in-match');
   useEffect(() => { preloadPopupArt(); }, []);
@@ -276,11 +270,9 @@ function MatchScreen() {
   const myId = useStore((s) => s.me.playerId);
   const conn = useStore((s) => s.connection, shallowEqual);
   const emotes = useStore((s) => s.emotes);
-  const chatHistory = useStore((s) => s.chatHistory);
+  const chatHistory = useStore((s) => s.chatHistory);   // fork 文字聊天：交流面板的历史记录
   const roomSolo = useStore((s) => s.room?.mode === 'solo');
   const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
-  // 分支自研: the room's 控制台 (ui/console.js) — the gear only shows while the host enabled it
-  const roomConsole = useStore((s) => !!s.room?.consoleEnabled);
   const playerSettings = useSettings();
   const metricsSetting = playerSettings.combatMetrics === true;
   // the installed official theme's pack (乌萨斯齐心团 / 可露希尔), every version: its bond rings and avatar badges (§37.205:
@@ -341,7 +333,6 @@ function MatchScreen() {
   useEffect(() => { if (!showMetrics) setMetricsOpen(false); }, [showMetrics]);
   const [emoteOpen, setEmoteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [consoleOpen, setConsoleOpen] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
   const [drag, setDrag] = useState(null);                // { uid, kind, id } while dragging a piece
   const [facing, setFacing] = useState(null);            // direction step: { uid, piece, row, col, grid, name }
@@ -595,7 +586,6 @@ function MatchScreen() {
   }, [view]);
   // 休整期 only; never while a piece is being placed (the wheel sits on a tile of the board camera)
   const penAvail = phase === PHASE.PREP && !!view && viewKind !== 'loading';
-  live.current = { pub, priv, field, editable, hasPersonalChoice, placeCtx, watching, watchWho, home, myId, alive, spectator, detail, drawer, bondOpen, emoteOpen, settingsOpen, exitOpen, drag, facing, sel, selBusy, pen, penAvail, collapsedNow: collapsed, localDone: false, canPause: false, paused };
   /** Pan to the enemy preview pen (on) or back to the camera in use before (off). */
   const togglePen = useCallback((on) => {
     const P = penRef.current;
@@ -641,7 +631,6 @@ function MatchScreen() {
   // for the tap on a device (gameLogic.deviceTipAt); the renderer's pick skips devices, a tap on one lands in tileClick
   const deviceUnitsRef = useRef(new Map());
   const hudRef = useRef(null);
-  const stageWarned = useRef(null);   // 已报过「数据里没有这个 stage」的关卡，避免每帧重复告警
   // b.ev / b.snap that arrive before the UI entered their field (the battle's first ticks race the m.public /
   // m.field re-render): kept per fieldId and replayed on enter so no unit's 'spawn' UnitInfo is ever lost.
   const evBufRef = useRef(new Map());   // fieldId → ev tuples since that field's m.field
@@ -655,26 +644,16 @@ function MatchScreen() {
   // (last round's battle): combat only enters an m.field pushed after that (a new object), and every new m.field
   // push (watch switch, reconnect) re-enters the battle view.
   const showPrep = (mode === 'prep' || mode === 'boot') && !watchingOther;
-  // The keyboard handler reads it off `live.current` (it runs outside this render): without it Q / X always return
-  // early, so 撤退 / 出售 looked dead after the 0.3.3 merge (upstream sets it right after its own live.current).
-  live.current.showPrep = showPrep;
 
   // public issue #602: while a piece is picked up on the own prep board — a deploy / equip / reposition drag, or the
   // direction wheel a legal drop opens — the official client folds the shop and zooms to the shop-collapsed prep
   // camera (the same framing as 收起, left_prepare_camera_param), then gives the player's own shop state back. It is
   // derived from the interaction state only: `collapsed` (the 收起/展开 state) is never set by it.
-  // 设置「部署时收起商店」 (default off since 2026-11-02). Off: a pickup does not fold the shop.
-  // Only an explicit true enables it. [ASSUMED] the label 「部署时收起商店」.
+  // 设置「部署时收起商店」 (default on). Off: a pickup changes neither the shop fold nor the camera.
+  // Only an explicit false disables it. [ASSUMED] the label 「部署时收起商店」.
   const deployFold = deployFoldsShop({
     ownPrep: !!view && viewModeRef.current === 'prep' && showPrep, editable, pen, drag: !!drag, facing: !!facing,
-    enabled: playerSettings.prepDeployFold === true || playerSettings.prepDeployFold === 'partial',
-  });
-  // 设置「部署时镜头缩放」 (the fork's own `deploymentZoom`, restored 2026-11-02 next to 部署时收起商店): the same pickup
-  // takes the shop-collapsed camera, without touching the shop's fold — a player who wants the aiming zoom but not a
-  // moving shop bar keeps the bar (the bar follows `deployFold` alone). Default off, explicit true only.
-  const deployZoom = deployZoomsBoard({
-    ownPrep: !!view && viewModeRef.current === 'prep' && showPrep, editable, pen, drag: !!drag, facing: !!facing,
-    enabled: playerSettings.deployZoom === true,
+    enabled: playerSettings.prepDeployFold !== false,
   });
   // the shop bar is shown folded (收起; the pen folds it for itself: the player's own state is the one it returns to) —
   // the own prep board then takes the official shop-collapsed camera (public issue #5, gameLogic prepCameraFor);
@@ -696,12 +675,7 @@ function MatchScreen() {
     if (!view) return;
     const st = ownView ? ownStage : baseStage;
     if (st) view.setStage(st);
-    // 排查用：关卡数据里没有这个 stage（多半是数据集不对：回放要按录制时的官方版本取数据），棋盘会整片空。
-    else if (gd.ready && pub?.stageId && stageWarned.current !== pub.stageId) {
-      stageWarned.current = pub.stageId;
-      console.warn('[game] stage not in this data set:', pub.stageId, '— content:', data.contentId?.() || null);
-    }
-  }, [view, ownView, ownStage, baseStage, gd.ready, pub?.stageId]);
+  }, [view, ownView, ownStage, baseStage]);
   // the stage behind the board ON SCREEN — the own one (机变 overrides applied) or, while watching a teammate, the plain
   // one — and how a tapped BOARD tile maps to it (GitHub issue #184: tileClick → gameLogic.terrainInfo). Everywhere but a
   // boss-prep board the two spaces are the same: a 最终攻势 / 隐秘核心 battle renders the stage's own rows (GEO.BOSS_RECT),
@@ -936,7 +910,7 @@ function MatchScreen() {
     // loading. Subscribe first so the reshow's metadata and snapshot take the ordinary buffered re-entry path.
     if (view && !showPrep && field?.fieldId) {
       if (field.local) battleRunner?.reshow();
-      else if ((combat || watchingOther) && store.get().room?.code !== 'DEMO') {
+      else if (combat || watchingOther) {
         const who = watchWho?.fieldId === field.fieldId ? watchWho.playerId : null;
         net.request('g.watch', { fieldId: field.fieldId, ...(who ? { playerId: who } : {}) }).catch(() => {});
       }
@@ -961,19 +935,17 @@ function MatchScreen() {
   // again, flown like any camera change. Never over the pen or a teammate's board or in battle; a hand-made fold is
   // deferred while a piece is dragged or its direction is chosen (the drop target and the wheel sit on tiles of the
   // camera in use) and this effect runs again when that ends (gameLogic foldCamera). Picking reads the camera of
-  // every frame (render/pick.js). A deploy interaction is the opposite (public issue #602, gameLogic deployZoomsBoard)
-  // while 设置「部署时镜头缩放」 is on: it zooms to the shop-collapsed camera as soon as the piece is
+  // every frame (render/pick.js). A deploy interaction is the opposite (public issue #602, gameLogic
+  // deployFoldsShop) while 设置「部署时收起商店」 is on: it zooms to the shop-collapsed camera as soon as the piece is
   // picked up, for the drag and the wheel's whole duration, and restores the player's own shop state when it ends.
-  // The shop's fold of the same pickup is 设置「部署时收起商店」 and needs no camera of its own (the bar's fold already
-  // follows `shopFolded`), so the two switches are independent.
   // Turning the setting off mid-drag releases that zoom on this one frame even while the piece is still held
   // (deployZoomedRef); later frames of the same drag do not, so a hand-made 收起 still waits. Opening 敌方情报
   // during the held drag makes that release frame return null; the zoom stays owed until the pen closes
   // (deployZoomRemember). [ASSUMED] no official source settles that order.
   useEffect(() => {
-    const step = deployZoomStep(deployZoomedRef.current, deployZoom);
+    const step = deployZoomStep(deployZoomedRef.current, deployFold);
     const next = prepDeployCamera({
-      pub, myId, deployZoom, deployFold, partial: deployPartial, releaseDeploy: step.release, folded: shopFolded,
+      pub, myId, deployFold, partial: deployPartial, releaseDeploy: step.release, folded: shopFolded,
       ownPrep: !!view && viewModeRef.current === 'prep' && showPrep,
       pen, busy: !!drag || !!facing, current: camRef.current,
     });
@@ -982,7 +954,7 @@ function MatchScreen() {
     deployZoomedRef.current = deployZoomRemember(step, { next, pen });
     // the fold zoom and the restore fly with the short FOLD_CAMERA_MS, not a generic camera flight
     if (next) setCam(next.kind, { ...next.opts, ms: FOLD_CAMERA_MS });
-  }, [view, deployZoom, deployFold, deployPartial, shopFolded, showPrep, pen, !!drag, !!facing, prepCamKey]);
+  }, [view, deployFold, deployPartial, shopFolded, showPrep, pen, !!drag, !!facing, prepCamKey]);
 
   // 联防 / 最终攻势: the ‹ › pill moves the camera between the field's halves and 全景 (research 09 §3.1)
   useEffect(() => {
@@ -1153,29 +1125,6 @@ function MatchScreen() {
     setBossPlate({ kind: 'end', end: endKind, key: `end:${phaseKey}` });
   }, [endKind, phaseKey]);
 
-  // 回合开始: the round plate (RoundPopup: 回合 NN · 获得 +N, 剩余 N 回合 near the final assault) a beat after the capsule's
-  // kettles (video 7:56); a phase change within that beat (a skipped round start) shows none
-  // The round after a 最终攻势 can only be the hidden core's (server/match/match/prep.js): it opens with 隐秘核心已解锁
-  // (video 11:26) in place of the round plate.
-  const faRoundRef = useRef(null);
-  useEffect(() => {
-    if (phase !== PHASE.ROUND_START || !(pub?.round > 0)) return undefined;
-    if (faRoundRef.current != null && pub.round > faRoundRef.current) {
-      setBossPlate({ kind: 'core', key: `core:${pub.round}` });
-      return undefined;
-    }
-    const id = setTimeout(() => setRoundPop({ round: pub.round, left: roundsToBoss(pub), sub: (spectator || !alive) ? t('观战中') : null, watching: spectator || !alive, key: `round:${pub.round}` }), 600);
-    return () => clearTimeout(id);
-  }, [phaseKey]);
-  // 协议已失效: once, when the player goes out while the match goes on (the whole team out ends the match: the end plate)
-  const aliveSeen = useRef(null);
-  useEffect(() => {
-    const prev = aliveSeen.current;
-    aliveSeen.current = alive;
-    if (alive) setDowned(false);
-    else if (prev === true && !spectator) setDowned(true);
-  }, [alive]);
-
   useEffect(() => {
     setPersonalBusy((b) => b?.choiceId === personalChoice?.id ? b : null);
     if (!personalChoice) return;
@@ -1227,14 +1176,6 @@ function MatchScreen() {
   const themeSnapKey = JSON.stringify(themeViewSnap(themeViewRef.current));
   useEffect(() => { noteThemeView(themeViewRef.current); }, [themeSnapKey]);
 
-  // your turn cue in the 机变 draft, and the official 轮到你选 disc over the cards (ui/turnPopup.js) once its art is in —
-  // a shared draft's turn only — 独立模拟的机变不弹此提示（上游 PR #950 官服录像，2026-11-18）：同盟/共享机变照旧，
-  // 独立模拟静默（screens/bandDraft.js 的 请选择策略 band 不受影响）。 The cue comes due with the turn and plays once no phase
-  // banner or plate is on screen (the 机变阶段 banner that opens the draft hid the disc's words: §35.18's leftover); a pick
-  // (or the turn moving on) before then drops it. The wait runs per overlay (overlayKey): the round plate still up from
-  // ROUND_START holds the banner back (the server's ROUND_START is 2 s, the plate 1.98 s: a plate mounted late, or a slow
-  // phone, has the turn come under it), so the plate gets at most TURN_CUE_PLATE_WAIT_MS, then the banner as it mounts
-  // its own TURN_CUE_WAIT_MS — never timed from the turn alone. [ASSUMED] the order and the bounds
   // One owner for both shared-draft turn cues: the current human turn gets one cue, with the renderer chosen when its
   // cue actually plays. Solo, spectators, eliminated seats and already-picked seats stay silent. The local
   // draft serial distinguishes repeated drafts with identical cards in one mounted match; pickedCount distinguishes
@@ -1248,7 +1189,7 @@ function MatchScreen() {
       cueDraftRef.current = { signature, serial: cueDraftRef.current.serial + 1, active: true };
     }
   } else if (cueDraftRef.current.active) cueDraftRef.current = { ...cueDraftRef.current, signature: null, active: false };
-  const turnCueKey = solo ? null : spTurnCueKey(pub, sp, { myId, solo, alive, spectator, draftToken: cueDraftRef.current.serial });
+  const turnCueKey = spTurnCueKey(pub, sp, { myId, solo, alive, spectator, draftToken: cueDraftRef.current.serial });
   const cueSeenRef = useRef(new Set());
   const cueStartRef = useRef(null);
   if (!pub) { cueSeenRef.current.clear(); cueStartRef.current = null; }
@@ -1270,8 +1211,6 @@ function MatchScreen() {
   useEffect(() => () => { currentTurnCueRef.current = null; }, []);
   const startedTurnCueRef = useRef(null);
   const [turnVisual, setTurnVisual] = useState(null);
-  const [turnPop, setTurnPop] = useState(0);
-  const [turnDue, setTurnDue] = useState(0);             // > 0: the cue is waiting to play (re-counted per turn)
   useEffect(() => { preloadTurnPopupArt(); }, []);
   const overlayKey = hasOffers ? '' : roundPop ? `r:${roundPop.key}` : banner ? `b:${banner.key}` : '';
   useEffect(() => {
@@ -1766,6 +1705,7 @@ function MatchScreen() {
   }, [editable, placeCtx, facing]);
   // the selected piece: gone / not editable → deselect (its range tiles: the detail card's, cardRange below)
   const selEntry = sel ? placeCtx.pieces.get(sel.uid) || null : null;
+  live.current.showPrep = showPrep;
   useEffect(() => { if (sel && (!selEntry || !editable || !showPrep)) setSel(null); }, [sel, selEntry, editable, showPrep]);
   // the selected piece's underframe on screen: the detail card docks on the side away from it (user playtest #2
   // item 8 — at some aspect ratios a bench unit's 出售 sat under the left card); the underframe is drawn above every
@@ -1842,7 +1782,6 @@ function MatchScreen() {
   useEffect(() => {
     if (prepStatsUid == null) return undefined;
     const t = setTimeout(() => {
-      if (store.get().room?.code === 'DEMO') return; // 回放：不发网络请求
       statsSeqRef.current = (statsSeqRef.current % 1e9) + 1;
       try { Promise.resolve(net.request('g.unitStats', { seq: statsSeqRef.current })).catch(() => {}); } catch { /* offline */ }
     }, 120);
@@ -1882,7 +1821,7 @@ function MatchScreen() {
     const clearPointer = () => { pointer = null; };
     const leaveWindow = (e) => { if (!e.relatedTarget) clearPointer(); };
     const onKey = async (e) => {
-      const act = shortcutFor(e, shortcutsStore.get());
+      const act = shortcutFor(e, settingsStore.get().keys); // the player's key map (Settings > Shortcuts)
       const L = live.current;
       if (document.querySelector('.offerov[role="dialog"]')) return; // Only the visible dialog owns keyboard input.
       // dialogs / the guide own the keyboard; behind the 本局信息 / 敌方情报 drawer only Esc (closing it) acts
@@ -1921,8 +1860,7 @@ function MatchScreen() {
         e.preventDefault();
         return;
       }
-      // Space pauses / resumes a solo battle (the official battle key: 准备就绪 and the pause share it, as upstream
-      // binds them to one action)
+      // the ready key (Space unless rebound) pauses / resumes a solo battle (Space: the official battle key)
       if (act === 'ready' && (L.canPause || L.paused)) {
         e.preventDefault();
         if (e.target instanceof HTMLElement && e.target.closest('button, [role="button"]')) e.target.blur();
@@ -2257,7 +2195,6 @@ function MatchScreen() {
         ${prepLoadoutOpen && phase === PHASE.PREP && priv && !priv.ready && !spectator
           ? html`<${LoadoutButton} from="prep" size="sm" />` : null}
         <button type="button" class="gm__gear" aria-label=${t('设置')} title=${t('设置')} onClick=${() => setSettingsOpen(true)}><${GIcon} name="gear" /></button>
-        ${roomConsole && !spectator ? html`<button type="button" class="gm__gear gm__console" aria-label=${t('控制台')} title=${t('控制台')} onClick=${() => setConsoleOpen(true)}><${Icon} name="terminal" /></button>` : null}
         <button type="button" class="gm__gear gm__guide" aria-label=${t('玩法说明')} title=${t('玩法说明')} onClick=${() => openGuide(0)}><${Icon} name="book" /></button>
         <${FullscreenButton} class="gm__gear gm__fs" />
       </div>
@@ -2341,7 +2278,6 @@ function MatchScreen() {
       onConfirm=${(uid) => closeReplace(uid)} onCancel=${() => closeReplace(null)} />` : null}
 
     <${SettingsModal} open=${settingsOpen} onClose=${() => setSettingsOpen(false)} />
-    ${roomConsole && !spectator ? html`<${ConsoleModal} open=${consoleOpen} priv=${priv} onClose=${() => setConsoleOpen(false)} />` : null}
     <${DownedPlate} open=${downed} onWatch=${() => setDowned(false)} onLeave=${() => { setDowned(false); setExitOpen(true); }} />
     <${ExitModal} open=${exitOpen} onClose=${() => setExitOpen(false)} solo=${solo} />
   </div>`;

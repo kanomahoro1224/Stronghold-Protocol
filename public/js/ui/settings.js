@@ -23,14 +23,8 @@
 // Only font-size declarations read `--t`, so the board, the HUD bands the prep camera keeps clear and the detail
 // card's side do not move — the field is sized from the host element's clientWidth (render/app.js).
 // 异形屏适配 (ui/screenFit.js): imported here, ahead of main.js's first render, so the stored offsets are on at boot.
-//
-// 快捷键 (keys, the upstream v0.3.3 Q/X hover + rebind scheme the owner chose on 2026-10-29): the key map lives in the
-// settings store (`settingsStore.keys`, saved with the rest of 设置) and the 快捷键 section of this modal rebinds it
-// in place; `shortcutsStore` stays only as a read-compatible view of the same map (see below), so the HUD's key hints
-// and the modules that still read the map keep working.
-// 界面主题 (docs/THEMES.md): a pack this browser imported. The choice is `uiTheme` (empty = 卫戍协议终端; 'glass' is
-// the 液态玻璃 skin of css/glass.css, switched from the lobby top bar's theme button next to 添加到桌面). A skin only
-// paints. Nothing is uploaded. uiTheme.js must not import this file; the store is handed over with bindThemeSettings.
+// 界面主题 (docs/THEMES.md): a pack this browser imported. The choice is `uiTheme` (empty = 卫戍协议终端). Nothing is
+// uploaded. uiTheme.js must not import this file; the store is handed over with bindThemeSettings.
 
 import { useEffect, useLayoutEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { html, Modal, Button, Icon, MicroLabel, Tooltip, confirmDialog } from './components.js';
@@ -38,12 +32,10 @@ import { GIcon } from './gameComponents.js';
 import { useStore, savePref, store } from '../store.js';
 import { settingsStore } from './settingsStore.js';
 export { settingsStore } from './settingsStore.js';
-import { sanitizeSettings, HOTKEY_ACTIONS, DEFAULT_HOTKEYS, hotkeyLabel, rebindHotkey, isDefaultHotkeys, captureHotkey, VOICE_LANGS, TEXT_SIZES, UI_THEMES } from './gameLogic.js';
+import { sanitizeSettings, HOTKEY_ACTIONS, DEFAULT_HOTKEYS, hotkeyLabel, rebindHotkey, isDefaultHotkeys, captureHotkey, VOICE_LANGS, TEXT_SIZES } from './gameLogic.js';
 import { audio } from '../audio.js';
 import { openGuide } from './guide.js';
 import { detectFeatures, isIOS } from './device.js';
-import { ResourceRow } from './resourcePanel.js';
-import { FRAME_RATES } from '../frameRate.js';
 import { LangToggle, machineTranslationNote, communityTranslationNote } from './lang.js';
 import { SettingsBrowser } from './settingsBrowser.js';
 import { t, tc, tParts, N_ } from '../../../shared/i18n.js';
@@ -65,15 +57,13 @@ import { resolveOfficialFx } from '../render/vfx/tier.js';
 import { ScreenFitSection } from './screenFit.js';
 import { ThemeSection } from './themeSettings.js';
 import {
-  applyUiTheme as applyPackTheme, bindThemeSettings, bootUiThemes, composeLocalManifest, importedThemeGroups, onImportedThemeGroups, syncThemeVoiceVolume,
+  applyUiTheme, bindThemeSettings, bootUiThemes, composeLocalManifest, importedThemeGroups, onImportedThemeGroups, syncThemeVoiceVolume,
 } from '../uiTheme.js';
 import { data } from '../data.js';
 import { shopCapability } from './shop/gate.js';
 import { askPersistStorage, importSupport, storagePersisted } from '../assetCache.js';
 import { assetImport, pruneImportedAssets } from '../assetPack.js';
 import { cosmetics } from '../cosmetics.js';
-
-import { AnnouncementButton } from './announcement.js';
 import { applyCursor } from './cursor.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -88,20 +78,6 @@ const cx = (...p) => p.flat().filter(Boolean).join(' ');
 export function applyTextSize(v) {
   const el = globalThis.document?.documentElement;
   if (el) el.dataset.text = TEXT_SIZES.includes(v) ? v : 'sm';
-}
-
-/**
- * 设置 →「界面主题」(uiTheme): put the skin on <html data-ui-theme> — css/glass.css paints the 液态玻璃 skin for
- * `[data-ui-theme="glass"]` and paints nothing for the default one, so the attribute (not an inline style) keeps the
- * default look in the stylesheet: without JavaScript, with an old saved profile or with a value a future version
- * dropped, the page is this branch's own design. A skin only paints — no layout, no readable font-size, no `--t`.
- * @param {'default'|'glass'|string} v
- */
-export function applyUiTheme(v) {
-  const el = globalThis.document?.documentElement;
-  if (el) el.dataset.uiTheme = UI_THEMES.includes(v) ? v : 'default';
-  // a theme pack (docs/THEMES.md) paints its own vars; glass and default are this branch's skins
-  return applyPackTheme(UI_THEMES.includes(v) ? '' : v);
 }
 
 bindThemeSettings({
@@ -136,23 +112,6 @@ export function updateSettings(patch) {
 
 /** Preact hook: current settings. */
 export const useSettings = () => useStore((s) => s, Object.is, settingsStore);
-/**
- * The branch's own key map is retired: 快捷键 is the upstream v0.3.3 rebind scheme now (AGENTS.md, the owner's
- * 2026-10-29 decision), so the map lives in the settings store (`settingsStore.keys`, persisted with the rest of
- * 设置) and `HotkeySection` edits it. `shortcutsStore` stays as a read-compatible view of that same map so the
- * modules that still import it (the facing wheel, the underframe's key hints, the game screen) keep reading the live
- * bindings without a second persisted copy.
- */
-export const shortcutsStore = {
-  get: () => settingsStore.get().keys,
-  set: (patch) => updateSettings({ keys: { ...settingsStore.get().keys, ...patch } }),
-  subscribe: (fn) => settingsStore.subscribe((s, prev) => fn(s.keys, prev?.keys)),
-};
-/**
- * The player's key map, as a hook — the branch's reader for modules that still render key hints from the map itself
- * (ui/underframe.js passes it to `shortcutLabel`). Same map as `settingsStore.keys`: no second persisted copy.
- */
-export const useShortcuts = () => useStore((s) => s.keys, Object.is, settingsStore);
 
 /**
  * The label of the key a rebindable shortcut has right now ('R', 'Space' …) — the HUD's key hints (shop bar, ready /
@@ -558,7 +517,7 @@ export function SettingsModal({ open, onClose }) {
     { id: 'language', category: 'interface', render: () => html`
       <div class="set-row">
         <span class="set-row__label">${t('语言')}<${MicroLabel}>LANGUAGE<//></span>
-        <${LangToggle} class="set-lang" compact=${true} />
+        <${LangToggle} class="set-lang" />
       </div>
       ${mtNote ? html`<p class="set-hint set-lang-note" data-testid="lang-mt-note">${mtNote}</p>` : null}
       ${communityNote ? html`<p class="set-hint set-lang-note" data-testid="lang-community-note">${communityNote}</p>` : null}
@@ -622,10 +581,6 @@ export function SettingsModal({ open, onClose }) {
       </div>
       <p class="set-hint">${t('拖动及选择朝向时：关闭保持原视角；适度缩小保留七成大小的商店，镜头适度放大；完全收起使用原有放大视角。结束后恢复原状。')}</p>
     ` },
-    { id: 'deployZoom', category: 'controls', render: () => html`
-      <${Toggle} label=${t('部署时镜头缩放')} micro="DEPLOYMENT ZOOM" value=${s.deployZoom} onChange=${(v) => updateSettings({ deployZoom: v })} />
-      <p class="set-hint">${t('放置或移动干员、装备时临时放大棋盘，结束后恢复。默认关闭，不影响手动收起商店。')}</p>
-    ` },
     { id: 'shopFoldRewardHint', category: 'controls', render: () => {
       // The canvas shop only (a DOM-bar player has the reminder pill already); offered while a canvas theme is
       // selected, like the card-mark switches.
@@ -664,16 +619,6 @@ export function SettingsModal({ open, onClose }) {
         </div>
       </div>
       <p class="set-hint">${t('使用服主从自己的游戏客户端提取的官方战斗特效（普攻、弹道、命中、状态、阵亡、部署，干员、召唤物和敌人的技能与天赋，以及秘术师储存的能量），连到这台服务器的玩家看到的都是服主提取的这一份；提取里没有的或对战中没有时机的（如只在游戏内部条件下触发的天赋效果）仍为本作的特效。精简：半分辨率贴图、粒子减半，适合手机。只在 3D 棋盘上显示。')}</p>` : null}
-    ` },
-    { id: 'fpsLimit', category: 'battle', render: () => html`
-      <div class="set-row set-row--fps">
-        <span class="set-row__label">${t('帧率上限')}<${MicroLabel}>FRAME RATE<//></span>
-        <div class="set-seg set-seg--fps" role="radiogroup" aria-label=${t('帧率上限')}>
-          ${FRAME_RATES.map((limit) => html`<button key=${limit} type="button" role="radio" aria-checked=${s.fpsLimit === limit ? 'true' : 'false'}
-            aria-label=${limit ? `${limit} FPS` : t('不限帧率')} class=${s.fpsLimit === limit ? 'is-on' : ''}
-            onClick=${() => updateSettings({ fpsLimit: limit })}>${limit || t('不限')}</button>`)}
-        </div>
-      </div>
     ` },
     { id: 'textSize', category: 'interface', render: () => html`
       <div class="set-row">
@@ -718,9 +663,6 @@ export function SettingsModal({ open, onClose }) {
     { id: 'uiPlugins', category: 'appearance', render: () => html`
       <${UiPluginSection} />
     ` },
-    { id: 'preload', category: 'resources', render: () => html`
-      <${ResourceRow} enabled=${s.preload} onChange=${(v) => updateSettings({ preload: v })} />
-    ` },
     { id: 'storage', category: 'resources', render: () => html`
       <${StorageSection} />
     ` },
@@ -731,8 +673,8 @@ export function SettingsModal({ open, onClose }) {
       <p class="set-hint">${touchUi ? t('触屏操作：点击单位选中（撤退 / 出售）· 长按单位或卡牌查看详情 · 拖动部署后滑动选择朝向') : t('右键查看详情')}</p>
     ` },
   ];
-  return html`<${Modal} open=${open} onClose=${onClose} class="setdlg settings-modal" utility=${true} title=${t('设置')} micro="SETTINGS" width="min(max(10.4rem, 32px, calc(760px * var(--sp-ui, 1))), calc(100vw - 32px))"
-                        actions=${html`<${AnnouncementButton} onClick=${onClose} /><${Button} variant="secondary" icon="book" class="set-guide" onClick=${() => openGuide(0)}>${t('玩法说明')}<//>
+  return html`<${Modal} open=${open} onClose=${onClose} class="setdlg settings-modal" title=${t('设置')} micro="SETTINGS" width="min(max(10.4rem, 32px, calc(760px * var(--sp-ui, 1))), calc(100vw - 32px))"
+                        actions=${html`<${Button} variant="secondary" icon="book" class="set-guide" onClick=${() => openGuide(0)}>${t('玩法说明')}<//>
                         <${Button} variant="primary" icon="check" onClick=${onClose}>${t('完成')}<//>`}>
     <${SettingsBrowser} categories=${SETTINGS_CATEGORIES} entries=${entries} />
   <//>`;
@@ -771,6 +713,4 @@ localWithImportedThemes.withMissing = true;
 data.setView('local', localWithImportedThemes);
 onImportedThemeGroups(() => data.setView('local', localWithImportedThemes));
 
-// Node unit tests import this store without a DOM. The app always has document; booting the theme library fetches
-// /data/local-assets.json, a browser-only side effect that must not leak into unrelated test fetch call logs.
-if (typeof document !== 'undefined') bootUiThemes();
+bootUiThemes();
