@@ -47,6 +47,13 @@ store.subscribe((s, prev) => { if (awayStore.get().away && awayEnds(s, prev)) aw
  */
 export async function quitMatch() {
   const before = store.get();
+  // Demo replay: its store room is the synthetic DEMO room, not a server match. The exit button must only leave
+  // playback — never send g.leave / room.leave, never finish a recorder, and never write 对局记录. Clearing the
+  // synthetic state makes demoReplay's own store subscription restore the screen it came from.
+  if (before.room?.code === 'DEMO') {
+    store.set({ room: null, match: emptyMatch() });
+    return;
+  }
   let left = false;
   try {
     try { await net.request('g.leave', {}); left = true; } catch (err) {
