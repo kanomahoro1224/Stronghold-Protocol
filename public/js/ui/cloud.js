@@ -18,7 +18,8 @@ import { listDemos, deleteDemo, putDemo, getLocalDemo } from '../demoStore.js';
 import { t } from '../../../shared/i18n.js';
 import { toast } from './toasts.js';
 import { importStats, loadStats, saveStats, fitCloudStats, emptyStats } from './stats.js';
-import { mergeLoadoutDocs, mergeExtrasDocs, readLocalExtras, applyExtras, extrasSize, readLocalLoadouts, applyLocalLoadouts } from './cloudMerge.js';
+import { mergeLoadoutDocs, mergeLoadoutVersionOnly, mergeExtrasDocs, readLocalExtras, applyExtras, extrasSize, readLocalLoadouts, applyLocalLoadouts } from './cloudMerge.js';
+import { loadoutPrefKey, LOADOUT_STORE_VERSION } from './loadoutModel.js';
 import { DEFAULT_VERSION } from '../../../shared/versions.js';
 import { data } from '../data.js';
 import { operatorCharIds } from '../../../shared/protocol.js';
@@ -264,6 +265,60 @@ export async function syncCloudSave() {
  */
 export async function uploadCurrentSave() {
   return syncCloudSave();
+}
+
+/**
+ * 干员调配的「同步云端」：只往返当前游戏版本的一份 loadout（本机 `sp.pref.loadout[.<slug>]` ↔
+ * `profiles.loadouts.versions[当前版本]`）。其他游戏版本的云端文档原样保留、本机不读不写；extras / settings / stats
+ * 一律不碰 —— 与全量 syncCloudSave 的区别就在范围：一次点击绝不会顺手同步别的游戏版本。
+ * 合并方向与全量一致（本地优先、云端补洞），写回本机也只写当前版本那一个键。
+ * @param {string} version 当前屏幕上的游戏版本 id
+ * @returns {Promise<{ ok: boolean, status?: number, error?: string, version?: string, added?: number, changed?: boolean }>}
+ */
+export async function syncCloudLoadoutVersion(version) {
+  const v = typeof version === 'string' && version ? version : DEFAULT_VERSION;
+  let r;
+  try {
+    r = await api('/api/cloud');
+  } catch {
+    return { ok: false, status: 0, error: 'NETWORK_ERROR' };
+  }
+  if (!r.ok) {
+    const error = r.status === 0 ? 'NETWORK_ERROR' : (r.status === 401 ? 'NOT_LOGGED_IN' : (r.data?.error || `HTTP_${r.status || 'ERROR'}`));
+    return { ok: false, status: r.status, error };
+  }
+  const remote = isObj(r.data) ? r.data : {};
+  const key = loadoutPrefKey(v);
+  const localRaw = key ? loadPref(key, null) : null;
+  // 只把当前版本的本机文档交给合并器：不读其他版本，也不触发 readLocalLoadouts 的跨版本 seeding
+  const localDoc = isObj(localRaw) ? { v: LOADOUT_STORE_VERSION, versions: { [v]: localRaw } } : null;
+  let merged;
+  try {
+    merged = mergeLoadoutVersionOnly(localDoc, remote.loadouts, v);
+  } catch {
+    return { ok: false, status: r.status, error: 'MERGE_FAILED' };
+  }
+  const same = (a, b) => {
+    try { return JSON.stringify(a ?? null) === JSON.stringify(b ?? null); } catch { return false; }
+  };
+  const body = {};
+  if (merged.doc && !same(merged.doc, remote.loadouts)) body.loadouts = merged.doc;
+  if (Object.keys(body).length) {
+    let put;
+    try {
+      put = await api('/api/cloud', { method: 'PUT', body });
+    } catch {
+      return { ok: false, status: 0, error: 'NETWORK_ERROR' };
+    }
+    if (!put.ok) return { ok: false, status: put.status, error: put.data?.error || 'PUT_FAILED' };
+  }
+  try {
+    // 只写当前版本的本机键；其他版本的本机副本保持原样
+    if (merged.current) applyLocalLoadouts({ v: LOADOUT_STORE_VERSION, versions: { [v]: merged.current } });
+  } catch {
+    return { ok: false, status: 200, error: 'APPLY_FAILED' };
+  }
+  return { ok: true, version: v, added: merged.added, changed: Object.keys(body).length > 0 };
 }
 
 /** 上传一局本机 Demo 到账号（云端只保留最新 10 局；本机不受限）。未登录返回 401，调用方静默忽略。 */

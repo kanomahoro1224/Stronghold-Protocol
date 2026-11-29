@@ -139,6 +139,43 @@ export function mergeLoadoutDocs(local, cloud) {
   return { doc: { v: LOADOUT_STORE_VERSION, versions }, added };
 }
 
+/**
+ * 单版本 scoped 合并（干员调配「同步云端」）：只合并 `version` 这一份 loadout；其余版本一律原样保留云端文档
+ * （不读本地、不改云端），因此一次单版本同步既不会把别的游戏版本推上云，也不会抹掉云端别的版本。
+ * `local` 应只含当前版本（调用方用当前版本的本机键构造），避免 readLocalLoadouts 的跨版本 seeding 副作用。
+ * 合并规则与 mergeLoadoutDocs 内部一致：本地优先、云端补洞；seeded 的本地只是兜底，云端有真实文档时云端赢。
+ * @param {any} local 只含当前版本的外层文档（或 null）
+ * @param {any} cloud GET /api/cloud 的 loadouts 文档
+ * @param {string} version 当前游戏版本 id
+ * @returns {{ doc: any, added: number, current: any }} doc 为可 PUT 的外层文档；current 为当前版本合并结果（可写本机）
+ */
+export function mergeLoadoutVersionOnly(local, cloud, version) {
+  if (!safeKey(version)) return { doc: null, added: 0, current: null };
+  const cloudVersions = loadoutVersions(cloud);
+  const localVersions = loadoutVersions(local);
+  const a = localVersions[version];
+  const b = cloudVersions[version];
+  const localArg = a?.seeded === true && loadoutHas(b) ? null : a;
+  const one = mergeLoadoutDoc(localArg || {}, b || {});
+  let current = one.doc;
+  if (current?.seeded === true) { current = { ...current }; delete current.seeded; }
+  if (!loadoutHas(current)) current = null;
+  const versions = { ...cloudVersions };
+  if (current) versions[version] = current; else delete versions[version];
+  // 与全量合并相同的保留顺序与上限（默认优先、已知版本、未知版本；最多六个）
+  const keys = Object.keys(versions);
+  const ordered = [
+    ...keys.filter((k) => k === DEFAULT_VERSION),
+    ...VERSIONS.map((v) => v.id).filter((k) => k !== DEFAULT_VERSION && keys.includes(k)),
+    ...keys.filter((k) => k !== DEFAULT_VERSION && !VERSIONS.some((v) => v.id === k)),
+  ].slice(0, MAX_LOADOUT_VERSIONS);
+  const capped = {};
+  for (const k of ordered) capped[k] = versions[k];
+  // 当前版本是这次同步的对象，即使上限挤掉了它也要保留
+  if (current && !Object.hasOwn(capped, version)) capped[version] = current;
+  return { doc: hasKeys(capped) ? { v: LOADOUT_STORE_VERSION, versions: capped } : null, added: one.added || 0, current };
+}
+
 /** The ids of a legacy `{ v: 1, notOwned }` ownership document (chess ids, not charIds; junk → []). */
 function legacyOwnership(doc) {
   if (!isObj(doc) || !Array.isArray(doc.notOwned)) return [];

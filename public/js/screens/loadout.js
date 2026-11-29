@@ -53,7 +53,8 @@ import {
   changedCount, skillLabel, moduleBadge, quickSkillTags, serializeExport, parseImport, LOADOUT_IMPORT_MAX_BYTES,
   setOps, resetOps,
 } from '../ui/loadoutModel.js';
-import { loadoutStore, openLoadout, closeLoadout, setEntries, setOpsMap, applyLoadoutEntries, setNotOwned, applyOwnershipImport, setDiyPicks, applyDiyImport, importedEntries, importedNotOwned } from '../ui/loadoutSync.js';
+import { loadoutStore, openLoadout, closeLoadout, setEntries, setOpsMap, applyLoadoutEntries, setNotOwned, applyOwnershipImport, setDiyPicks, applyDiyImport, importedEntries, importedNotOwned, reloadVersionLoadout } from '../ui/loadoutSync.js';
+import { syncCloudLoadoutVersion } from '../ui/cloud.js';
 import { OperatorVoice } from '../ui/operatorVoice.js';
 // 皮肤 (docs/SKINS.md): a self-contained section — everything it does lives in ui/skinPicker.js, so this screen keeps
 // one import and one line in its detail body
@@ -660,6 +661,29 @@ function LoadoutScreen({ st, leaving = false }) {
     if (ok) setDiyPicks({});
   };
   const setTab = (t) => loadoutStore.set({ tab: t });
+  // 同步云端（干员调配）：只往返当前游戏版本的一份调配，其他版本不读不写（ui/cloud.js syncCloudLoadoutVersion）
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const cloudSyncAt = useRef(0);
+  const syncCloud = async () => {
+    const left = 3000 - (Date.now() - cloudSyncAt.current);
+    if (left > 0) { toast(t('刚同步过，请 {s} 秒后再试', { s: Math.ceil(left / 1000) }), 'warn'); return; }
+    if (cloudSyncing) return;
+    setCloudSyncing(true);
+    try {
+      const r = await syncCloudLoadoutVersion(st.loadoutVersion);
+      if (!r.ok) {
+        toast(r.error === 'NOT_LOGGED_IN' ? t('同步失败：请先登录云端账号') : t('同步失败：云端未接受合并后的存档'), 'error');
+        return;
+      }
+      reloadVersionLoadout(st.loadoutVersion); // 云端补进的干员立刻回到当前版本的视图
+      toast(r.added ? t('已同步：当前版本编队 +{n}', { n: r.added }) : t('已同步：本机与云端一致'), 'success');
+    } catch {
+      toast(t('同步失败'), 'error');
+    } finally {
+      setCloudSyncing(false);
+      cloudSyncAt.current = Date.now();
+    }
+  };
   const toggleOwned = (id, owned) => setNotOwned(setOwned(st.notOwned, id, owned), { base: st.notOwned });
   const ownAll = async () => {
     if (!nNotOwned) return;
@@ -910,6 +934,7 @@ function LoadoutScreen({ st, leaving = false }) {
         <${Button} variant="ghost" size="sm" data-testid="ownership-import" disabled=${!ready} onClick=${openImport} title=${t('导入干员持有（粘贴或选择文件）')}>${t('导入')}<//>
         <${Button} variant="secondary" size="sm" icon="refresh" data-testid="ownership-reset" disabled=${!nNotOwned} onClick=${ownAll}>${t('全部持有')}<//>
       </div>` : deck ? html`<div class="lo-top__right">
+        <${Button} variant="ghost" size="sm" icon="refresh" class="lo-cloudsync" data-testid="loadout-cloud-sync" loading=${cloudSyncing} onClick=${syncCloud} title=${t('只同步当前游戏版本的干员调配：不碰其他版本')}>${t('同步云端')}<//>
         ${inMatch && hasDeadline(infoDeadline) ? html`<${Countdown} deadline=${infoDeadline} size="sm" gauge=${false} label=${t('调配截止')} class="lo-deadline" />` : null}
         ${quick ? html`<span class="lo-qbar__k">${t('快速编辑')}</span>
           <div class="lo-qseg" role="tablist" aria-label=${t('快速编辑')}>
@@ -956,6 +981,7 @@ function LoadoutScreen({ st, leaving = false }) {
             <span class="lo-quickbtn__icon"><${Icon} name="edit" /></span>
           </button>`}
       </div>` : html`<div class="lo-top__right">
+        <${Button} variant="ghost" size="sm" icon="refresh" class="lo-cloudsync" data-testid="loadout-cloud-sync" loading=${cloudSyncing} onClick=${syncCloud} title=${t('只同步当前游戏版本的干员调配：不碰其他版本')}>${t('同步云端')}<//>
         ${inMatch && hasDeadline(infoDeadline) ? html`<${Countdown} deadline=${infoDeadline} size="sm" gauge=${false} label=${t('调配截止')} class="lo-deadline" />` : null}
         ${syncText ? html`<span class=${cx('lo-sync', syncCls)} role="status">${t(syncText)}</span>` : null}
         <span class="lo-count">${t('已调整')} <b class="num">${nChanged}</b><span class="num t-dim">/${roster.length}</span></span>

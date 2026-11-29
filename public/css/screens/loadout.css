@@ -632,6 +632,8 @@
    opens the detail */
 @media (max-width: 760px) {
   .lo-top { padding: 0 .16rem; }
+  /* 同步云端 keeps its slot in the right column but drops its label on phones: the fixed-height toolbar must not scroll sideways */
+  .lo-top__right .lo-cloudsync .btn__label { display: none; }
 }
 @media (max-width: 1000px) {
   .lo-body { grid-template-columns: minmax(0, 1fr); }

@@ -187,6 +187,18 @@ export function refreshViews({ target = loadoutStore } = {}) {
   if (Object.keys(patch).length) target.set(patch);
 }
 
+/**
+ * 重读一个版本的本机 loadout 文档进 store（干员调配「同步云端」写回当前版本键后调用）：refreshViews 只在版本切换时
+ * 重读存储，同版本的一次云端合并需要显式重读，云端补进的干员才会回到视图。v1 文档仍留给 migrateSettings（byChar null）。
+ * @param {string} [version] 默认当前屏幕版本
+ */
+export function reloadVersionLoadout(version = pageVersion()) {
+  const stored = parseVersionLoadout(version);
+  if (stored.byChar) loadoutStore.set({ byChar: stored.byChar, ops: stored.ops, loadoutVersion: version });
+  else if (stored.empty) loadoutStore.set({ byChar: {}, ops: {}, loadoutVersion: version });
+  refreshViews();
+}
+
 /** 第二期下半's chess → charId (the v1 migration and a v1 import), fetched once directly — never through data.js, which may show another version. */
 let defaultMapLoad = null;
 let defaultMap = null;
