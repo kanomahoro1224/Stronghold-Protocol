@@ -333,7 +333,9 @@ button.bpop__harmony:hover { border-style: solid; color: #fff; }
 /* 进度态：灰底整环（N_N 灰显）+ 点亮裁剪块按 55 画布原尺寸左上锚定放置（实测裁剪块均锚定 0,0）。 */
 .bond.is-sprite.is-progress .bond__disc::before { background-image: var(--bond-ring-base); filter: grayscale(1) brightness(.5); }
 .bond.is-sprite.is-progress .bond__disc::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
+  /* 与 ::before 同心的 frame 盒：裁剪块锚定 frame 左上角，才与灰底整环同原点（inset:0 会右下沉 (frame−disc)/2） */
+  content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: var(--bond-frame-size); height: var(--bond-frame-size); pointer-events: none;
   background: var(--bond-frame) no-repeat left top / calc(var(--bond-frame-size) * var(--bond-crop-w, 55) / 55) calc(var(--bond-frame-size) * var(--bond-crop-h, 55) / 55);
 }
 .bond.is-sprite .bond__core { position: relative; background: none; box-shadow: none; }
