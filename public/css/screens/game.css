@@ -716,6 +716,8 @@
 }
 .gm__gear .icon { width: .28rem; height: .28rem; }
 .gm__gear:hover { color: var(--mint-400); border-color: var(--mint-700); }
+.gm__console { color: var(--red-premium); }
+.gm__console:hover { color: #ffaaa8; border-color: rgba(255, 84, 84, .7); }
 
 .gm__metrics[aria-expanded="true"] { color: var(--mint-400); border-color: var(--mint-700); background: var(--mint-900); }
 
