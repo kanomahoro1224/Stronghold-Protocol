@@ -337,10 +337,12 @@ button.bpop__harmony:hover { border-style: solid; color: #fff; }
 .bond.is-sprite.is-active:not(.is-disabled) .bond__glyph { color: #06221a; }
 
 /* Enlarge only the central plate of the same sprite; clip away the ring in this second layer. The mint underneath keeps an
-   active centre lit while the sprite loads. */
+   active centre lit while the sprite loads.
+   2026-11-30：背景尺寸改按 --disc 定值（不再跟 --bond-frame-size）。条/弹层的 frame 与 disc 比例和看板不同，
+   按 frame 放大时半圆进度环的内缘会落进 46% 裁切圆里，叠出第二个半圆；按 disc 放大保证环内缘恒在裁切圆外。 */
 .bond.is-sprite .bond__core::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: var(--bond-frame) center / calc(var(--bond-frame-size) * 1.08) calc(var(--bond-frame-size) * 1.08) no-repeat;
+  background: var(--bond-frame) center / calc(var(--disc) * 2.2) calc(var(--disc) * 2.2) no-repeat;
   clip-path: circle(46% at 50% 50%);
 }
 .bond.is-sprite.is-active:not(.is-disabled) .bond__core::before { background-color: var(--mint-400); }
