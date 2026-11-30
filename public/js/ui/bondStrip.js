@@ -221,7 +221,7 @@ export function BondStrip({ bonds, layersDisabled = false, onOpen, openId = null
       const { record: rec, thresholds: th, count, tier, stage, phased, tempLayers, total } = bondDisplay(b.bondId, b);
       // the disc's sprite (the full ring once active, at every tier): the stage numeral sits on its rim (规程 only)
       const { full } = bondFrame(b.off ? { disabled: true } : { active: !!b.active, members: count, minCount: th[0] ?? 0, phased });
-      const frameStyle = `--bond-frame-size: ${full ? '.815' : '.688'}rem; --bond-rim-top: ${full ? 13 / 77 : 8 / 65}`;
+      const frameStyle = `--bond-frame-size: calc(var(--disc) * 1.186); --bond-rim-top: ${2 / 55}`;
       if (b.off) {
         // a bond the mode never activates, with members: the briefing's grey ✕ disc, no stack count, 本局禁用 under it
         const name = rec?.name || b.bondId;
