@@ -162,6 +162,13 @@ CREATE TABLE IF NOT EXISTS player_links (
   linked_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS player_links_account_idx ON player_links (account_id);
+
+-- 重启不掉登录（2026-11-30）：会话/验证码哈希的 pepper 缺省环境变量时落库复用，
+-- 不再用进程内随机值（否则重启后 token_hash 对不上、所有会话失效）。
+CREATE TABLE IF NOT EXISTS account_secrets (
+  key   text PRIMARY KEY,
+  value text NOT NULL
+);
 `;
 
 /**

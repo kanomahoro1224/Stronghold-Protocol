@@ -47,6 +47,14 @@ export function currentAccount() {
 }
 export function onAccountChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
+const GUEST_KEY = 'sp.pref.guest';
+/** 游客模式（用户 2026-11-30）：不登录也能玩独立模拟；云端同步与同盟联机被禁（客户端 UI + 服务端 lobby 双重）。 */
+export function isGuest() { try { return localStorage.getItem(GUEST_KEY) === '1'; } catch { return false; } }
+export function setGuestMode(on) {
+  try { if (on) localStorage.setItem(GUEST_KEY, '1'); else localStorage.removeItem(GUEST_KEY); } catch { /* private mode */ }
+  emit();
+}
+
 /**
  * 换本机的 #识别号（标题页「博士代号 #____」那个框，用户 2026-11-15：输入 1224 就得变成 #1224）。
  * 4 位数字才收；本机账号的编号只影响这台设备的显示与 P2P 名片，登录后云端账号的编号仍由服务器保证唯一。

@@ -1384,6 +1384,7 @@ export class Lobby {
    * Legacy clients may still send `fillBots`, but it no longer affects matchmaking.
    */
   matchJoin(session, { mode, difficulty }) {
+    if (session.guest) return fail(ERR.LOGIN_REQUIRED, 'guest mode cannot use online matchmaking');
     const room = this.roomOf(session);
     const active = this.activeMatchOf(session);
     if (active) return fail(ERR.ROOM_STARTED, 'match already running');
@@ -1609,6 +1610,7 @@ export class Lobby {
   create(session, { mode, difficulty: asked, test, version: askedVersion, soloUnlimited, modeId: askedMode, plugins } = {}) {
     // A test room exists only when the process switch allowed it. The check runs before the room is built.
     if (test === true && this.testEnabled !== true) return fail(ERR.TEST_DISABLED);
+    if (session.guest && mode !== 'solo') return fail(ERR.LOGIN_REQUIRED, 'guest mode cannot create co-op rooms');
     if (this.queueByPlayer.has(session.playerId)) return fail(ERR.MATCHING);
     // the official version (header "Official versions"): left out, the server's default
     const version = askedVersion ?? this.defaultVersion();
@@ -1688,6 +1690,7 @@ export class Lobby {
   }
 
   join(session, { code, testAck }) {
+    if (session.guest) return fail(ERR.LOGIN_REQUIRED, 'guest mode cannot join rooms');
     if (this.queueByPlayer.has(session.playerId)) return fail(ERR.MATCHING);
     const norm = String(code).trim().toUpperCase();
     const room = norm.length === ROOM_CODE_LEN ? this.rooms.get(norm) : undefined;

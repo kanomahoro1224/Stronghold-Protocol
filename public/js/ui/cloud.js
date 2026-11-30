@@ -23,6 +23,7 @@ import { loadoutPrefKey, LOADOUT_STORE_VERSION } from './loadoutModel.js';
 import { DEFAULT_VERSION } from '../../../shared/versions.js';
 import { data } from '../data.js';
 import { operatorCharIds } from '../../../shared/protocol.js';
+import { isGuest, setGuestMode } from './accounts.js';
 
 // 与 server/accounts/auth.js 的 PASSWORD_MIN / PASSWORD_MAX 一致：前端只做按钮可用性判断，真正的校验在服务端
 const PW_MIN = 6;
@@ -55,6 +56,7 @@ export async function api(path, { method = 'GET', body = null } = {}) {
 
 /** 当前账号或 null。 */
 export async function me() {
+  if (isGuest()) return null;
   const r = await api('/api/auth/me');
   return r.ok ? r.data.account : null;
 }
@@ -228,6 +230,7 @@ export function applyCloudSave(merged) {
  * decide what to toast; this function writes the merged documents locally once the server accepted them.
  */
 export async function syncCloudSave() {
+  if (isGuest()) return { ok: false, status: 0, error: 'GUEST_MODE' };
   let r;
   try {
     r = await api('/api/cloud');
@@ -277,6 +280,7 @@ export async function uploadCurrentSave() {
  */
 export async function syncCloudLoadoutVersion(version) {
   const v = typeof version === 'string' && version ? version : DEFAULT_VERSION;
+  if (isGuest()) return { ok: false, status: 0, error: 'GUEST_MODE', version: v };
   let r;
   try {
     r = await api('/api/cloud');
@@ -325,6 +329,7 @@ export async function syncCloudLoadoutVersion(version) {
 const TEAM_UPLOAD_QUEUE = 'teamUploadQueue';
 
 export function queueTeamUpload(doc) {
+  if (isGuest()) return;
   // Without the server-signed token the upload can only be rejected; keep the local demo but do not spin a retry row.
   if (!doc?.id || !doc?.matchId || !doc?.matchToken || !doc?.playerId) return;
   const q = loadPref(TEAM_UPLOAD_QUEUE, []);
@@ -358,6 +363,7 @@ const DEMO_UPLOAD_QUEUE = 'demoUploadQueue';
 
 /** 单机 Demo 上传失败（未登录 / 断网 / 超限）时排一行，下次开机或登录后补传；最多记 20 局。 */
 export function queueDemoUpload(doc) {
+  if (isGuest()) return;
   if (!doc?.id || doc.isTeam) return; // 四人局走 teamUploadQueue（要 matchToken 才能重传）
   const q = loadPref(DEMO_UPLOAD_QUEUE, []);
   const rows = Array.isArray(q) ? q.filter((x) => (typeof x === 'string' ? x : x?.id) !== doc.id) : [];
@@ -501,6 +507,8 @@ export function LoginForm({ onDone, mode = '', profile = null }) {
 
   /** 登录成功后的共同收尾：补账号资料 → 绑定本局玩家 → 换新握手 → 上传本机存档。 */
   const finish = async (accountIn) => {
+    // 登录/注册成功即退出游客模式（否则 isGuest 仍会让 me()/云同步返回空）
+    setGuestMode(false);
     let account = accountIn;
     // 老账号（注册时没填代号 / 识别号）在这里补上；服务端只填空位，已有值不会被覆盖
     const extra = (typeof profile === 'function' ? profile() : null) || {};

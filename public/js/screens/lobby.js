@@ -67,7 +67,7 @@ import { PwaInstallButton, detectFeatures, useMediaQuery, SHORT_SCREEN_QUERY } f
 import { UiThemeButton } from '../ui/theme.js';
 import { LoadoutButton } from './loadout.js';
 import { AchievementPanel } from '../ui/achievements.js';
-import { AccountMeChip } from '../ui/accounts.js';
+import { AccountMeChip, isGuest } from '../ui/accounts.js';
 import { AnnouncementButton } from '../ui/announcement.js';
 import { useMyCard } from '../ui/playerCard.js';
 import { cardAvatarUrl } from '../ui/seatArt.js';
@@ -912,20 +912,27 @@ export function LobbyScreen() {
   // (`version`: the lobby's, only when welcome.versions is present — protocol §4; omitted when the server offers 第二期下半 alone);
   // once the server made a co-op room, the remembered 「AI 队友最后选择」 follows (sendRememberedAiLast, #995)
   const lobbyRoomPlugins = activeLobbyPlugins(versions ? version : DEFAULT_VERSION);
-  const create = (mode) => run('create', () => net.request('room.create', {
-    mode, difficulty: mode === 'solo' ? shownSolo : shownCoop, ...(testMode && asTest ? { test: true } : {}), ...(versions ? { version } : {}),
-    ...(mode === 'solo' && soloFree && soloTimed === true ? { soloUnlimited: true } : {}),
-    ...(mode === 'solo' && shownMode ? { modeId: shownMode } : {}),
-    ...(lobbyRoomPlugins !== undefined ? { plugins: lobbyRoomPlugins } : {}),
-  }).then(() => sendRememberedAiLast(mode, (type, fields) => net.request(type, fields))));
+  const create = (mode) => {
+    if (mode !== 'solo' && isGuest()) { toast(t('游客模式不能创建同盟，仅可独立模拟'), 'warn'); return; }
+    return run('create', () => net.request('room.create', {
+      mode, difficulty: mode === 'solo' ? shownSolo : shownCoop, ...(testMode && asTest ? { test: true } : {}), ...(versions ? { version } : {}),
+      ...(mode === 'solo' && soloFree && soloTimed === true ? { soloUnlimited: true } : {}),
+      ...(mode === 'solo' && shownMode ? { modeId: shownMode } : {}),
+      ...(lobbyRoomPlugins !== undefined ? { plugins: lobbyRoomPlugins } : {}),
+    }).then(() => sendRememberedAiLast(mode, (type, fields) => net.request(type, fields))));
+  };
   /** Lobby-level public queue (同盟匹配): real players only — the server starts a full human team, never bots. */
-  const matchmaking = () => run('match', () => net.request('match.join', { mode: 'coop', difficulty: shownCoop }));
+  const matchmaking = () => {
+    if (isGuest()) { toast(t('游客模式不能参加同盟匹配'), 'warn'); return; }
+    return run('match', () => net.request('match.join', { mode: 'coop', difficulty: shownCoop }));
+  };
   const cancelMatchmaking = () => run('cancel-match', () => net.request('match.leave', {}));
   const join = (c = code) => {
     // `onClick=${join}` hands the click EVENT as the first argument, and a default parameter only applies to
     // `undefined` — codeArg keeps an event target out of the key and falls back to the input field
     const k = codeArg(c, code);
     if (!k) { toast(t('同盟密钥为 {ROOM_CODE_LEN} 位字母或数字', { ROOM_CODE_LEN }), 'warn'); return; }
+    if (isGuest()) { toast(t('游客模式不能加入同盟'), 'warn'); return; }
     run('join', () => joinKnown('room.join', k));
   };
   // a spectator seat: no player seat taken, nothing to do but watch (also a match already running)
@@ -1012,7 +1019,7 @@ export function LobbyScreen() {
           const timedCard = c.id === 'solo';
           const timePoint = timedCard ? soloTimeMsgid('card', { timed: soloTimed, unlimited: soloFree }) : '';
           const timeShort = timedCard ? soloTimeMsgid('short', { timed: soloTimed, unlimited: soloFree }) : '';
-          return html`<${HubEntry} key=${c.id} card=${c} onOpen=${openMode} timePoint=${timePoint || null} timeShort=${timeShort || null} disabled=${!!matchQueue} />`;
+          return html`<${HubEntry} key=${c.id} card=${c} onOpen=${openMode} timePoint=${timePoint || null} timeShort=${timeShort || null} disabled=${!!matchQueue || (isGuest() && c.id !== 'solo')} />`;
         })}
       </section>
     </main>

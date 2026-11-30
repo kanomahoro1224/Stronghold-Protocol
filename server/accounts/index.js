@@ -10,6 +10,7 @@
 //
 // A server without a database still boots; the API answers 503 and the client hides the account UI.
 
+import { randomBytes } from 'node:crypto';
 import { createDb } from './db.js';
 import { createMailer } from './mail.js';
 import { createTurnstile } from './turnstile.js';
@@ -36,6 +37,25 @@ function envConfig(env) {
 }
 
 /**
+ * 读或建库里的 pepper（account_secrets）。并发首启用 ON CONFLICT DO NOTHING + 重读保证只有一个值胜出。
+ * 库不可用时回退空串（createAuth 再用进程内随机值，降级为旧行为）。
+ * @param {any} db @param {any} log
+ */
+async function loadOrCreatePepper(db, log) {
+  try {
+    const found = await db.query(`SELECT value FROM account_secrets WHERE key = 'pepper' LIMIT 1`);
+    if (found.rows[0]?.value) return found.rows[0].value;
+    const value = randomBytes(32).toString('hex');
+    await db.query(`INSERT INTO account_secrets (key, value) VALUES ('pepper', $1) ON CONFLICT (key) DO NOTHING`, [value]);
+    const again = await db.query(`SELECT value FROM account_secrets WHERE key = 'pepper' LIMIT 1`);
+    return again.rows[0]?.value || value;
+  } catch (e) {
+    log.warn?.('[accounts] pepper persistence failed, using process-local secret', e?.message || e);
+    return '';
+  }
+}
+
+/**
  * @param {{ registry: any, log?: any, env?: Record<string, string | undefined> }} deps
  */
 export async function createAccounts({ registry, log = {}, env = process.env, requireAccount = false } = {}) {
@@ -53,7 +73,9 @@ export async function createAccounts({ registry, log = {}, env = process.env, re
   }
   const mailer = createMailer({ ...cfg.smtp, dev: cfg.dev, log });
   const turnstile = createTurnstile({ ...cfg.turnstile, log });
-  const auth = createAuth({ db, mailer, turnstile, pepper: cfg.pepper, log });
+  // 重启不掉登录：pepper 缺省时落库复用（会话 token_hash 依赖它），不再用进程内随机值
+  const pepper = cfg.pepper || await loadOrCreatePepper(db, log);
+  const auth = createAuth({ db, mailer, turnstile, pepper, log });
   // Demo 默认只存玩家浏览器（public/js/demoStore.js + demoRecorder.js）。服务端录制仅在显式开启时启用：
   // 老部署可以用它做线上排查，但默认不写库、不重跑，避免服务器承担回放运算。
   const recorder = env.SP_ACCOUNTS_SERVER_DEMO === '1' ? createDemoRecorder({ db, log }) : null;

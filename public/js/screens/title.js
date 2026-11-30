@@ -45,7 +45,7 @@ import { AnnouncementButton } from '../ui/announcement.js';
 import { GuideButton } from '../ui/guide.js';
 import { openStats } from './stats.js';
 import { openAccountPanel, LoginForm, cloudConfig, me, saveProfile } from '../ui/cloud.js';
-import { currentAccount, setLocalAccountTag } from '../ui/accounts.js';
+import { currentAccount, setLocalAccountTag, isGuest, setGuestMode } from '../ui/accounts.js';
 import { toast } from '../ui/toasts.js';
 import { net, identity } from '../net.js';
 import { store, useStore, shallowEqual } from '../store.js';
@@ -224,12 +224,14 @@ export function TitleScreen() {
   const [account, setAccount] = useState(null);
   const [needAccount, setNeedAccount] = useState(false);
   const [authMode, setAuthMode] = useState('login'); // 右侧面板的两个按钮：登录 / 注册
+  const [guest, setGuest] = useState(isGuest);
   // 博士代号后面的 #识别号（4 位数字）：本机账号的编号就地保存（大厅右上角的名片显示的就是它），登录后跟着云端
   // 账号存进数据库、换设备自动带回；账号已经定了编号的，输入框置灰不可改。
   const [tag, setTag] = useState(() => currentAccount().tag || '');
   /** 账号变化时把代号 / 识别号带回输入框（只填空位，不动玩家正在输入的内容）。 */
   const applyAccount = (a) => {
     setAccount(a || null);
+    if (a) { setGuestMode(false); setGuest(false); }
     if (a?.tag) {
       setTag(a.tag);
       // 云端编号也写进本机账号：界面上的 #xxxx 与本机名片用的是同一个号
@@ -314,7 +316,7 @@ export function TitleScreen() {
     if (serverFull) return;
     if (!valid) { toast(t('请输入博士代号'), 'warn'); return; }
     // 不注册就无法进入游戏：右侧账号面板登录后才能开始（服务端 gateHello 还会再校验一次会话 cookie）。
-    if (needAccount && !account) {
+    if (needAccount && !account && !guest) {
       toast(t('请先登录或注册账号后再进入游戏'), 'warn');
       document.querySelector?.('.title-auth .cloud__input')?.focus?.();
       return;
@@ -407,8 +409,8 @@ export function TitleScreen() {
             </label>` : null}
           </div>
           <${Button} variant="primary" size="xl" block=${true} iconRight="chevrons"
-            class=${needAccount && !account ? 'is-gated' : undefined}
-            disabled=${!valid || serverFull || (needAccount && !account)} onClick=${start}>${needAccount && !account ? t('登录账号后可开始') : t('开始')}<//>
+            class=${needAccount && !account && !guest ? 'is-gated' : undefined}
+            disabled=${!valid || serverFull || (needAccount && !account && !guest)} onClick=${start}>${needAccount && !account && !guest ? t('登录账号后可开始') : t('开始')}<//>
           <div class="title-conn">
             <span class=${`status-dot ${dotClass}`}></span>
             <span role=${serverFull ? 'alert' : undefined}>${serverFull ? t('当前服务器容量已满') : STATUS_TEXT[conn.status] ? t(STATUS_TEXT[conn.status]) : conn.status}</span>
@@ -435,6 +437,9 @@ export function TitleScreen() {
             </div>
             <${LoginForm} mode=${authMode} onDone=${(acc) => applyAccount(acc)}
               profile=${() => ({ name: sanitizeName(name), tag: tag.length === 4 ? tag : '' })} />
+            <${Button} variant=${guest ? 'primary' : 'ghost'} size="md" block=${true} icon="user"
+              onClick=${() => { const next = !guest; setGuestMode(next); setGuest(next); }}>${guest ? t('退出游客模式') : t('游客模式进入')}<//>
+            ${guest ? html`<p class="title-auth__note">${t('游客模式：可玩独立模拟；云端同步与同盟联机不可用，登录账号后解锁。')}</p>` : null}
           </div>`}
         </aside>` : null}
       </div>

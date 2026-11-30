@@ -939,7 +939,8 @@ export class Network {
     if (!name) { this.reply(conn, errorMsg(ERR.BAD_MSG, rid, 'bad field name')); return; }
     // A socket that already proved an account keeps it: renames, the AI-handover replay and the aiTakeover hello skip
     // the lookup (and a session that expires mid-game does not drop the player).
-    if (this.accountGate && !conn.account) { this.gateHello(conn, msg, name, now); return; }
+    if (msg.guest === true) conn.guest = true;
+    if (this.accountGate && !conn.account && !conn.guest) { this.gateHello(conn, msg, name, now); return; }
     this.bindHello(conn, msg, name, now);
   }
 
@@ -1061,6 +1062,7 @@ export class Network {
       session.disconnectedAt = null;
     }
     session.name = name;
+    session.guest = !!conn.guest;
     session.lastSeen = now;
     session.addr = conn.ip;
     session.limitKey = conn.key;
