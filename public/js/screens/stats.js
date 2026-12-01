@@ -32,7 +32,7 @@ import { useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.
 import { DIFFICULTIES, DIFFICULTY_NAMES, DIFFICULTY_COLORS } from '../../../shared/constants.js';
 import { html, Icon, MicroLabel, Spinner, Button, Modal, confirmDialog } from '../ui/components.js';
 import { useGameData, makeLookups, BandIcon, BondGlyph, Img } from '../ui/gameComponents.js';
-import { data, useData } from '../data.js';
+import { data, useData, localAsset } from '../data.js';
 import { fmtNum, diyRecordFor, cardStandIn } from '../ui/gameLogic.js';
 import { useDocClass } from '../ui/device.js';
 import { uiUrl, chessAvatarUrl, chessPortraitUrl, itemIconUrl, medalIconUrl } from '../ui/assetUrls.js';
@@ -52,7 +52,8 @@ import { VersionTag } from '../ui/pluginTag.js';
 import { contentSet, lobbyPreview, retryContentSet } from '../content.js';
 import { listDemoIndex, rebuildDemoIndex, listDemoIds, getLocalDemo } from '../demoStore.js';
 import { openDemo, api, downloadDemo, syncCloudSave } from '../ui/cloud.js';
-import { DEFAULT_VERSION, roomPluginCs, shownVersion, seasonOf, versionContentStatus, versionLabel, welcomeVersion } from '../versions.js';
+import { DEFAULT_VERSION, REGULATION_SEASON, roomPluginCs, shownVersion, seasonOf, versionContentStatus, versionLabel, welcomeVersion } from '../versions.js';
+import { REGULATION_ART } from '../ui/regulationBackdrop.js';
 import { VERSIONS } from '../../../shared/versions.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -847,6 +848,68 @@ function StatsScreen({ tab }) {
                   : html`<${Overview} agg=${agg} gd=${gd} nickname=${nickname} records=${achRecords} />`}
     </main>
   </div>`;
+}
+
+/**
+ * 成就统计 (the lobby's achievement card, PR #643 — the event's 卫戍协议：盟约 achievement window, video 1:28–1:43; the
+ * lobby's statistics entry by the maintainer's decision of 2026-10-21): one scrolling window under an orange banner — the
+ * doctor's line and titles, 卫戍成就 (the peak alliance's match and the single-match records), 盟约记录 and 策略记录. It
+ * only reads this browser's records (`peekStatsRecords`: a damaged or newer store is left for 统计数据 to handle) and,
+ * like 统计数据 with 「含插件对局」 off, leaves the gameplay-plugin matches out of every block (achievementRecords for the
+ * peak and the marks); 查看完整统计 opens 统计数据. The lineup's portraits, 自选 units and gear need chess / backups / items:
+ * loaded here, since nothing on the lobby path loads them.
+ * In 规程's season the banner is the official 规程 one (owner recording 2026-11-30, video 1 0:05–0:20; §37.399): a dark red
+ * band with the season's key art (`bg_season_on`) faint behind it and the 「卫戍协议【规程】」 lockup (`common_title`) at the
+ * right — its name as text without the local-client art — over the same dark window; every block below is unchanged
+ * (盟约记录 / 策略记录 are already this browser's top three). In both looks with 设置「经典界面」 on or off.
+ * @param {{ onClose: () => void }} props
+ */
+export function AchievementDialog({ onClose }) {
+  const ready = useData('config', 'bands', 'bonds', 'assets', 'chess', 'items', 'backups', 'local');
+  const gd = useMemo(() => makeLookups(ready), [ready, data.locale(), data.contentId()]);
+  // the season of the version shown (DESIGN §35.23), like the lobby's card
+  const season = useStore((s) => seasonOf(shownVersion(s)));
+  const reg = season === REGULATION_SEASON;
+  const records = useMemo(() => recordsOfSeason(peekStatsRecords(), season), [season]);
+  const agg = useMemo(() => aggregateStats(records), [records]);
+  const official = useMemo(() => achievementRecords(records), [records]);
+  // a title in an alphabetic script (English …): ": " between its halves, as on the hub and the title screen
+  const colon = scriptOf(t('卫戍协议')) === 'alphabetic' ? ': ' : '：';
+  const nickname = useStore((s) => s.me.name);
+  const fonts = ready ? uiUrl(gd.m, 'statistics/fontStyles') : null;
+  const more = () => { onClose(); openStats(); };
+  const regArt = reg ? localAsset(REGULATION_ART, 'bg_season_on') : null;
+  const regTitle = reg ? localAsset(REGULATION_ART, 'common_title') : null;
+  return html`<${Modal} open=${true} onClose=${onClose} class=${reg ? 'achv achv--reg' : 'achv'} veilClass="achv-veil">
+    ${reg ? html`<header class="achv__banner achv__banner--reg" data-testid="achievement-banner" data-season=${season}>
+      ${regArt ? html`<img class="achv__regart" src=${regArt} alt="" aria-hidden="true" />` : null}
+      <${Img} src=${ready ? uiUrl(gd.m, 'settle/common_logo') : null} class="achv__logo" fallback=${html`<span class="achv__logo-text">STRONGHOLD PROTOCOL</span>`} />
+      <h2 class="modal__title achv__name achv__regname">${regTitle ? html`<img src=${regTitle} alt=${t('卫戍协议·规程')} />` : t('卫戍协议·规程')}</h2>
+      <button type="button" class="achv__close" onClick=${onClose} aria-label=${t('关闭')} title=${t('关闭')}><${Icon} name="close" /></button>
+    </header>` : html`<header class="achv__banner" data-testid="achievement-banner" data-season=${season}>
+      <${Img} src=${ready ? uiUrl(gd.m, 'settle/common_logo') : null} class="achv__logo" fallback=${html`<span class="achv__logo-text">STRONGHOLD PROTOCOL</span>`} />
+      <div class="achv__title">
+        <span class="achv__mark" aria-hidden="true"><${Img} src=${ready ? uiUrl(gd.m, 'entry/season_logo') : null} /></span>
+        <span class="achv__en" aria-hidden="true">ALLIANCE</span>
+        <h2 class="modal__title achv__name">${t('卫戍协议')}<span>${colon}</span>${t('盟约')}</h2>
+      </div>
+      <button type="button" class="achv__close" onClick=${onClose} aria-label=${t('关闭')} title=${t('关闭')}><${Icon} name="close" /></button>
+    </header>`}
+    <div class="achv__scroll st-body" data-testid="achievement-dialog">
+      ${fonts ? html`<link rel="stylesheet" href=${fonts} />` : null}
+      ${!ready ? html`<div class="st-loading"><${Spinner} size="md" /></div>` : html`
+        <${ProfileBlock} agg=${agg} gd=${gd} nickname=${nickname} />
+        <${RecordHeading} title=${t('卫戍成就')} manifest=${gd.m} class="st-record-heading--achievement" />
+        <${BondAchievement} peak=${highestBondRecord(official)} gd=${gd} />
+        <${MatchRecords} maxima=${agg.maxima} manifest=${gd.m} />
+        <${BondRecords} agg=${agg} gd=${gd} />
+        <${StrategyRecords} agg=${agg} gd=${gd} records=${official} />`}
+    </div>
+    <footer class="achv__foot">
+      <span><${Icon} name="info" />${t('本机记录：只保存在这个浏览器里')}</span>
+      <button type="button" class="achv__more" onClick=${more}>${t('查看完整统计')}<${Icon} name="chevronRight" /></button>
+    </footer>
+  <//>`;
 }
 
 /** Global stats viewer host — mounted once by main.js; renders nothing (and loads nothing) until opened. */

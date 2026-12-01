@@ -110,10 +110,9 @@ test('the other event screens at a big 文字大小: 成就统计\'s banner, the
   assert.match(readFileSync(path.join(ROOT, 'public/js/screens/bandDraft.js'), 'utf8'), /held && 'is-held', head && 'has-status'\)/);
   assert.match(css('public/css/screens/game.css'), /\.gtop__net \.ping \{ height: auto; min-height: \.32rem; padding-top: 1px; padding-bottom: 1px; \}/);
   const lo = css('public/css/screens/loadout.css');
-  // The branch scales the loadout through --ui-unit (management canvas, DESIGN §35.18); the upstream
-  // literals are the same factors, so the assertions follow the unit variable instead of a bare rem.
-  assert.match(lo, /\.lo-top__note \{ margin: 0; max-width: min\(calc\(8\.4 \* var\(--ui-unit, 1rem\)\), 100%\);/);
-  assert.match(lo, /\.lo-bbar__tiers \{[^}]*padding-top: max\(calc\(0\.24 \* var\(--ui-unit, 1rem\)\), calc\(17px \* var\(--sp-ui, 1\)\)\); \}/);
+  assert.match(lo, /\.lo-top__note \{ margin: 0; max-width: min\(8\.4rem, 100%\);/);
+  // (the bottom bar's 自选 badges gave way to the index at the right, §37.400: its labels shorten instead of overflowing)
+  assert.match(lo, /\.lo-idx__label \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
   assert.match(block(lo, '@media (max-height: 520px) {\n  .lo-deck'), /\.lo-diy__frame \{ width: 46%; \}/);
   const lobby = css('public/css/screens/lobby.css');
   assert.match(lobby, /\.ally-card__bar small \{[^}]*min-width: min\(100%, 10em\); white-space: normal; text-align: right;/);
