@@ -246,7 +246,7 @@ test('the window: a Modal with the 卫戍百科 | 更新日志 switch, × and th
 
 test('the lobby: the plate (规程) or the tile (盟约) under 成就统计 and on short screens in the right column, outside 经典界面; the window too', () => {
   const lobby = readFileSync(path.join(ROOT, 'public/js/screens/lobby.js'), 'utf8');
-  assert.match(lobby, /<\$\{AchievementCard\} onOpen=\$\{\(\) => setAchOpen\(true\)\} \/>\n\s+\$\{official \? html`<\$\{ProtocolDbPlate\} onOpen=\$\{\(\) => setDbOpen\(true\)\} \/>` : extras \? html`<\$\{HubTile\} icon="book" label=\$\{t\('协议数据库'\)\}/, 'under the 成就统计 card');
+  assert.match(lobby, /<\$\{AchievementCard\} onOpen=\$\{\(\) => setAchPanel\(true\)\} \/>\n\s+\$\{official \? html`<\$\{ProtocolDbPlate\} onOpen=\$\{\(\) => setDbOpen\(true\)\} \/>` : extras \? html`<\$\{HubTile\} icon="book" label=\$\{t\('协议数据库'\)\}/, 'under the 成就统计 card');
   assert.match(lobby, /<\$\{AchievementPlate\}[^\n]*\n\s+\$\{extras \? html`<\$\{ProtocolDbPlate\} compact=\$\{true\} look=\$\{official \? 'regulation' : 'covenant'\}/, 'beside 成就统计\'s short-screen plate');
   assert.match(lobby, /const extras = !classicUi;/, 'every version outside 经典界面 (§37.406)');
   assert.match(lobby, /\$\{dbOpen && extras \? html`<\$\{ProtocolDatabase\}/);

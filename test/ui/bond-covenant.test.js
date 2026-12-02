@@ -125,7 +125,7 @@ test('盟约 strip: 维多利亚 7 members 155 layers — no numeral, the 3_3 ri
     assert.equal(s.stage, 0, `${v}: no numeral`);
     assert.deepEqual([s.disc.phased, s.disc.minCount, s.disc.tier, s.key, s.count], [false, 3, 2, '3_3', '155'], v);
     assert.ok(hasClass(s.slot, 'is-full'), v);
-    assert.equal(s.slot.props.style, `--bond-frame-size: .815rem; --bond-rim-top: ${13 / 77}`, v);
+    assert.equal(s.slot.props.style, `--bond-frame-size: calc(var(--disc) * 1.186); --bond-rim-top: ${2 / 55}`, v);
   });
 });
 

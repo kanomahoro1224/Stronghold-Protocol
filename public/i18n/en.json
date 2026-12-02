@@ -3395,5 +3395,11 @@
   "保存": "Save",
   "不保存": "Don't Save",
   "保存修改？": "Save changes?",
-  "这一阶的自选干员有未确认的修改。": "This tier's Custom Squad Operators have unconfirmed changes."
+  "这一阶的自选干员有未确认的修改。": "This tier's Custom Squad Operators have unconfirmed changes.",
+  "游客模式不能创建同盟，仅可独立模拟": "Cannot create co-op; solo only",
+  "游客模式不能参加同盟匹配": "Cannot use co-op matchmaking",
+  "游客模式不能加入同盟": "Cannot join co-op",
+  "退出游客模式": "Exit guest mode",
+  "游客模式进入": "Enter as guest",
+  "游客模式：可玩独立模拟；云端同步与同盟联机不可用，登录账号后解锁。": "Solo play available; cloud/co-op unlock after sign-in."
 }

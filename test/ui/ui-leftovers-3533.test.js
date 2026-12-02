@@ -110,7 +110,8 @@ test('the other event screens at a big 文字大小: 成就统计\'s banner, the
   assert.match(readFileSync(path.join(ROOT, 'public/js/screens/bandDraft.js'), 'utf8'), /held && 'is-held', head && 'has-status'\)/);
   assert.match(css('public/css/screens/game.css'), /\.gtop__net \.ping \{ height: auto; min-height: \.32rem; padding-top: 1px; padding-bottom: 1px; \}/);
   const lo = css('public/css/screens/loadout.css');
-  assert.match(lo, /\.lo-top__note \{ margin: 0; max-width: min\(8\.4rem, 100%\);/);
+  // 本分支的干员调配走 --ui-unit 管理缩放（DESIGN §35.18）：同一因子经单位变量表达，断言跟 fork 而非裸 rem
+  assert.match(lo, /\.lo-top__note \{ margin: 0; max-width: min\(calc\(8\.4 \* var\(--ui-unit, 1rem\)\), 100%\);/);
   // (the bottom bar's 自选 badges gave way to the index at the right, §37.400: its labels shorten instead of overflowing)
   assert.match(lo, /\.lo-idx__label \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
   assert.match(block(lo, '@media (max-height: 520px) {\n  .lo-deck'), /\.lo-diy__frame \{ width: 46%; \}/);

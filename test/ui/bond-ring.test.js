@@ -48,27 +48,27 @@ const hasClass = (v, c) => typeof v?.props?.class === 'string' && v.props.class.
 test('an active bond draws a full lit ring at every tier (规程 1_1, 盟约 and the popup disc N_N by the first threshold); member progress keeps the segmented rings', () => {
   // 规程 (phased): every active tier, whatever the thresholds: one sprite, the 77-unit unbroken ring
   for (const [members, minCount] of [[2, 2], [3, 2], [3, 3], [6, 3], [9, 3], [5, 2], [1, 1], [0, 0], [12, 4]]) {
-    assert.deepEqual(bondFrame({ active: true, members, minCount, phased: true }), { key: 'bondBoardIcon/1_1', lit: true, progress: false, filled: 0, full: true },
+    assert.deepEqual(bondFrame({ active: true, members, minCount, phased: true }), { key: 'bondBoardIcon/1_1', raw: '1_1', n: Math.max(1, Math.min(4, minCount | 0 || 1)), lit: true, progress: false, filled: 0, full: true },
       `${members}/${minCount}`);
   }
   // 盟约 (the default): N_N with N = the first threshold (at most 4), at every tier — 维多利亚 7/3 → 3_3, 迅捷 → 2_2,
   // 调和 / 独行 [1] → 1_1, no count at all → 1_1; the same 77-unit size
   for (const [members, minCount, key] of [[7, 3, '3_3'], [3, 3, '3_3'], [9, 3, '3_3'], [2, 2, '2_2'], [5, 2, '2_2'], [1, 1, '1_1'], [0, 0, '1_1'], [12, 4, '4_4'], [6, 6, '4_4']]) {
-    assert.deepEqual(bondFrame({ active: true, members, minCount }), { key: `bondBoardIcon/${key}`, lit: true, progress: false, filled: 0, full: true },
+    assert.deepEqual(bondFrame({ active: true, members, minCount }), { key: `bondBoardIcon/${key}`, raw: key, n: Number(key[0]), lit: true, progress: false, filled: 0, full: true },
       `${members}/${minCount}`);
     assert.equal(bondFrame({ active: true, members, minCount, phased: false }).key, `bondBoardIcon/${key}`);
   }
   // before activation: k of N members (N = the first threshold, at most 4), 65-unit sprites; none yet → N_1 greyed (filled 0)
-  assert.deepEqual(bondFrame({ members: 1, minCount: 2 }), { key: 'bondBoardIcon/2_1', lit: false, progress: true, filled: 1, full: false });
-  assert.deepEqual(bondFrame({ members: 2, minCount: 3 }), { key: 'bondBoardIcon/3_2', lit: false, progress: true, filled: 2, full: false });
-  assert.deepEqual(bondFrame({ members: 0, minCount: 2 }), { key: 'bondBoardIcon/2_1', lit: false, progress: true, filled: 0, full: false });
+  assert.deepEqual(bondFrame({ members: 1, minCount: 2 }), { key: 'bondBoardIcon/2_1', raw: '2_1', n: 2, lit: false, progress: true, filled: 1, full: false });
+  assert.deepEqual(bondFrame({ members: 2, minCount: 3 }), { key: 'bondBoardIcon/3_2', raw: '3_2', n: 3, lit: false, progress: true, filled: 2, full: false });
+  assert.deepEqual(bondFrame({ members: 0, minCount: 2 }), { key: 'bondBoardIcon/2_1', raw: '2_1', n: 2, lit: false, progress: true, filled: 0, full: false });
   assert.equal(bondFrame({ members: 3, minCount: 6 }).key, 'bondBoardIcon/4_3');
   // a count at the threshold without activation draws N_N, the 77-unit sprite (sized as such)
-  assert.deepEqual(bondFrame({ members: 3, minCount: 3 }), { key: 'bondBoardIcon/3_3', lit: false, progress: true, filled: 3, full: true });
+  assert.deepEqual(bondFrame({ members: 3, minCount: 3 }), { key: 'bondBoardIcon/3_3', raw: '3_3', n: 3, lit: false, progress: true, filled: 3, full: true });
   // disabled (本局禁用, a greyed core), or no count at all: the plain grey ring, in both versions
   for (const props of [{ active: true, disabled: true, members: 3, minCount: 2 }, { disabled: true, members: 1, minCount: 2 }, {}, { members: 2 }]) {
     for (const phased of [false, true]) {
-      assert.deepEqual(bondFrame({ ...props, phased }), { key: 'bondBoardIcon/1_0', lit: false, progress: false, filled: 0, full: false }, JSON.stringify(props));
+      assert.deepEqual(bondFrame({ ...props, phased }), { key: 'bondBoardIcon/1_0', raw: '1_0', n: Math.max(1, Math.min(4, (props.minCount | 0) || 1)), lit: false, progress: false, filled: 0, full: false }, JSON.stringify(props));
     }
   }
   // the progress rings do not depend on the version
@@ -76,7 +76,7 @@ test('an active bond draws a full lit ring at every tier (规程 1_1, 盟约 and
   // split (the popup's header disc): N_N by the first threshold whatever the version, clamped to 1..4 (不屈 [2,3] at 3
   // members → 2_2, 调和 [1] → 1_1); split false the unbroken 1_1; progress and disabled keep their rings
   for (const [members, minCount, key] of [[3, 2, '2_2'], [7, 3, '3_3'], [1, 1, '1_1'], [0, 0, '1_1'], [6, 6, '4_4']]) {
-    assert.deepEqual(bondFrame({ active: true, members, minCount, phased: true, split: true }), { key: `bondBoardIcon/${key}`, lit: true, progress: false, filled: 0, full: true },
+    assert.deepEqual(bondFrame({ active: true, members, minCount, phased: true, split: true }), { key: `bondBoardIcon/${key}`, raw: key, n: Number(key[0]), lit: true, progress: false, filled: 0, full: true },
       `${members}/${minCount}`);
   }
   assert.equal(bondFrame({ active: true, members: 7, minCount: 3, split: false }).key, 'bondBoardIcon/1_1');
@@ -104,8 +104,8 @@ test('the bond strip (盟约): every active slot has the full ring\'s size and n
   const nodes = [...walk(BondStrip({ bonds, onOpen() {} }))];
   const slot = (id) => nodes.find((v) => v.props?.['data-bond'] === id && hasClass(v, 'bslot'));
   const inSlot = (id, name) => [...walk(slot(id))].find((v) => v.type?.name === name);
-  const full = `--bond-frame-size: .815rem; --bond-rim-top: ${13 / 77}`;
-  const part = `--bond-frame-size: .688rem; --bond-rim-top: ${8 / 65}`;
+  const full = `--bond-frame-size: calc(var(--disc) * 1.186); --bond-rim-top: ${2 / 55}`;
+  const part = `--bond-frame-size: calc(var(--disc) * 1.186); --bond-rim-top: ${2 / 55}`;
   for (const [id, tier] of [['yanShip', 1], ['kazimierzShip', 2], ['siracusaShip', 2]]) {
     assert.equal(slot(id).props.style, full, id);
     assert.ok(hasClass(slot(id), 'is-full'), id);
@@ -135,13 +135,13 @@ test('the bond strip (规程): every active slot sits its stage numeral on the u
   const nodes = [...walk(BondStrip({ bonds, onOpen() {} }))];
   const slot = (id) => nodes.find((v) => v.props?.['data-bond'] === id && hasClass(v, 'bslot'));
   const inSlot = (id, name) => [...walk(slot(id))].find((v) => v.type?.name === name);
-  const full = `--bond-frame-size: .815rem; --bond-rim-top: ${13 / 77}`;
+  const full = `--bond-frame-size: calc(var(--disc) * 1.186); --bond-rim-top: ${2 / 55}`;
   for (const [id, stage] of [['ursusShip', 2], ['swiftShip', 2], ['arcaneShip', 1]]) {
     assert.equal(slot(id).props.style, full, id);
     assert.equal(inSlot(id, 'BondDisc').props.phased, true, id);
     assert.equal(inSlot(id, 'BondStage').props.stage, stage, id);
   }
-  assert.equal(slot('raidShip').props.style, `--bond-frame-size: .688rem; --bond-rim-top: ${8 / 65}`);
+  assert.equal(slot('raidShip').props.style, `--bond-frame-size: calc(var(--disc) * 1.186); --bond-rim-top: ${2 / 55}`);
   assert.equal(inSlot('raidShip', 'BondStage').props.stage, 0);
   // the strip's discs keep the version's ring (no split); the popup's header disc passes split, so it wears N_N
   assert.ok(['ursusShip', 'swiftShip', 'arcaneShip', 'raidShip'].every((id) => inSlot(id, 'BondDisc').props.split === undefined));
