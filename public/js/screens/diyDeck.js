@@ -231,7 +231,7 @@ export function DiyDeckPicker(props) {
     asking.current = true;
     let save;
     try {
-      save = await confirmDialog({ title: t('保存修改？'), text: t('这一阶的自选干员有未确认的修改。'), okText: t('保存'), cancelText: t('不保存') });
+      save = await confirmDialog({ title: t('保存修改？'), text: t('这一阶的自选干员有未确认的修改。'), okText: t('保存'), cancelText: t('不保存'), veilClass: 'lo-dialog' });
     } finally { asking.current = false; }
     if (save) for (const [slotId, pick] of changes) onSet(slotId, pick);
     onClose();

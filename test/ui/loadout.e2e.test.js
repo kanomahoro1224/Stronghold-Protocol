@@ -295,10 +295,13 @@ describe('干员调配 overlay (real server, headless Chrome)', { skip: !ENABLED
     await sleep(300);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sp.pref.loadout')).byChar), stored.byChar, 'round trip');
 
-    // 全部恢复默认's confirmDialog rides DialogHost (a keydown wrapper div, not a direct child of .app-root): it must clear
-    // .lo as well, and Esc closes only the confirm while the loadout stays
-    await clickSel(page, '[data-testid="loadout-more"]');
-    await clickSel(page, '.lo-pop--menu [role="menuitem"].is-danger');
+    // 全部恢复默认's confirmDialog carries .lo-dialog on its .modal (DialogHost forwards veilClass): it must clear .lo,
+    // and Esc closes only the confirm while the loadout stays. The button lives in the card view's 更多 menu but straight
+    // in the list view's toolbar — click whichever this view shows, not a card-view-only selector.
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('.lo button')].find((b) => b.textContent.trim() === '全部恢复默认' && !b.disabled);
+      if (btn) btn.click();
+    });
     await page.waitForSelector('.modal .modal__text', { visible: true, timeout: 5000 });
     await page.waitForFunction(() => document.querySelector('.modal__box')?.getAnimations().every((a) => a.playState === 'finished'), { timeout: 5000 });
     await assertDialogOnTop(page, 'reset-all confirm');

@@ -606,7 +606,7 @@ const DECK_HELP = Object.freeze([
   [N_('筛选与导入导出'), N_('「筛选」按阶级、职业、盟约、名字查找，或切换回列表视图（设置中的「经典界面」以列表为默认）；「更多」里导出 / 导入调配、全部恢复默认。')],
 ]);
 export function DeckHelp({ onClose }) {
-  return html`<${Modal} open=${true} onClose=${onClose} title=${t('卡片视图说明')} micro="CARD VIEW"
+  return html`<${Modal} open=${true} onClose=${onClose} title=${t('卡片视图说明')} micro="CARD VIEW" veilClass="lo-dialog"
       actions=${html`<${Button} variant="primary" onClick=${onClose}>${t('知道了')}<//>`}>
     <dl class="lo-help">${DECK_HELP.map(([k, v]) => html`<${Fragment} key=${k}><dt>${t(k)}</dt><dd>${t(v)}</dd><//>`)}</dl>
   <//>`;
@@ -818,7 +818,7 @@ function LoadoutScreen({ st, leaving = false }) {
   };
   const clearDiy = async () => {
     if (!nDiy) return;
-    const ok = await confirmDialog({ utility: true, title: t('全部清空'), text: t('清空全部 {n} 个自选名额？', { n: nDiy }), okText: t('全部清空') });
+    const ok = await confirmDialog({ utility: true, title: t('全部清空'), text: t('清空全部 {n} 个自选名额？', { n: nDiy }), okText: t('全部清空'), veilClass: 'lo-dialog' });
     if (ok) setDiyPicks({});
   };
   const setTab = (t) => loadoutStore.set({ tab: t });
@@ -848,7 +848,7 @@ function LoadoutScreen({ st, leaving = false }) {
   const toggleOwned = (id, owned) => setNotOwned(setOwned(st.notOwned, id, owned), { base: st.notOwned });
   const ownAll = async () => {
     if (!nNotOwned) return;
-    const ok = await confirmDialog({ utility: true, title: t('全部持有'), text: t('将 {nNotOwned} 名未持有的干员恢复为持有（由本人上场）？', { nNotOwned }), okText: t('全部持有') });
+    const ok = await confirmDialog({ utility: true, title: t('全部持有'), text: t('将 {nNotOwned} 名未持有的干员恢复为持有（由本人上场）？', { nNotOwned }), okText: t('全部持有'), veilClass: 'lo-dialog' });
     if (ok) setNotOwned([]);
   };
   // the cards: a card opens the drawer, the open card again closes it
@@ -879,7 +879,7 @@ function LoadoutScreen({ st, leaving = false }) {
   };
   const resetAll = async () => {
     if (!nChanged) return;
-    const ok = await confirmDialog({ utility: true, title: t('全部恢复默认'), text: t('将 {nChanged} 名干员的技能、模组、潜能与练度恢复为默认配置？', { nChanged }), okText: t('恢复默认'), danger: true });
+    const ok = await confirmDialog({ utility: true, title: t('全部恢复默认'), text: t('将 {nChanged} 名干员的技能、模组、潜能与练度恢复为默认配置？', { nChanged }), okText: t('恢复默认'), danger: true, veilClass: 'lo-dialog' });
     if (!ok) return;
     // the roster's operators only: a 自选 pick's settings belong to the 自选编队 tab
     const rosterChars = new Set(roster.map((c) => c.charId));
@@ -1239,7 +1239,7 @@ function LoadoutScreen({ st, leaving = false }) {
       kitted=${st.diyKitted} ops=${st.ops} onOps=${setOpsOf} onSet=${setDiySlot} onClose=${() => { setDiyTier(null); setDiyTouch(null); }} />` : null}
   </div>
   ${help ? html`<${DeckHelp} onClose=${() => setHelp(false)} />` : null}
-  ${io ? html`<${Modal} open=${true} onClose=${() => setIo(null)} utility=${true}
+  ${io ? html`<${Modal} open=${true} onClose=${() => setIo(null)} utility=${true} veilClass="lo-dialog"
       title=${ioDiy ? (io.mode === 'export' ? t('导出自选编队') : t('导入自选编队'))
         : io.mode === 'export' ? (ioOwn ? t('导出干员持有') : t('导出干员调配')) : (ioOwn ? t('导入干员持有') : t('导入干员调配'))}
       micro=${ioOwn ? 'OPERATOR ROSTER' : ioDiy ? 'SELF-SELECT SQUAD' : 'OPERATOR LOADOUT'}
