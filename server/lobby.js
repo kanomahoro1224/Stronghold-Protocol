@@ -312,6 +312,12 @@ export const BOT_NAMES = Object.freeze(['AI·华法琳', 'AI·阿米娅', 'AI·�
 
 const OK = Object.freeze({ ok: true });
 const fail = (code, detail) => (detail ? { error: code, detail } : { error: code });
+/** Every data file's sha256 identical (same key set): the version's bytes unchanged, only app/sim moved (a code upgrade). */
+const sameDataSha256 = (a, b) => {
+  if (!a || !b) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => !!a[k]?.sha256 && a[k].sha256 === b[k]?.sha256);
+};
 /** A match's answer to a request as the platform replies it: OK, or its error (an unknown code: INTERNAL). */
 const matchAnswer = (res) => (res && typeof res === 'object' && res.error
   ? fail(isErrCode(res.error) ? res.error : ERR.INTERNAL, typeof res.detail === 'string' ? res.detail : undefined)
@@ -1114,15 +1120,33 @@ export class Lobby {
       if (!d || typeof d.code !== 'string' || d.code.length !== ROOM_CODE_LEN || this.rooms.has(d.code)) { stats.droppedSeats++; continue; }
       const mode = d.mode === 'solo' ? 'solo' : 'coop';
       const difficulty = typeof d.difficulty === 'string' && d.difficulty ? d.difficulty : 'NORMAL';
-      const room = new Room(d.code, mode, difficulty, now);
+      // the official version survives a restart: a doc without it falls back to its content's version, then the default
+      const savedVersion = typeof d.version === 'string' && d.version ? d.version
+        : typeof d.content?.version === 'string' && d.content.version ? d.content.version : DEFAULT_VERSION;
+      const usable = savedVersion === DEFAULT_VERSION || (this.versionEnabled(savedVersion) && this.versionAvailable(savedVersion));
+      const version = usable ? savedVersion : DEFAULT_VERSION;
+      const room = new Room(d.code, mode, difficulty, now, version);
       room.ownerKey = typeof d.ownerKey === 'string' ? d.ownerKey : null;
       room.matchKey = typeof d.matchKey === 'string' ? d.matchKey : null;
       room.matchCount = Number.isInteger(d.matchCount) && d.matchCount >= 0 ? d.matchCount : 0;
-      room.content = this.vanilla;
+      if (typeof d.modeId === 'string' && d.modeId) room.modeId = d.modeId;
+      if (d.soloUnlimited === true) room.soloUnlimited = true;
+      // the saved content stays reachable for the cross-upgrade cs gate in startMatchWith
+      room.recoverySavedContent = d.content || null;
+      const base = usable ? this.baseContent(version) : null;
+      if (base || version === DEFAULT_VERSION) {
+        // the default version keeps its old behaviour even on a server whose vanilla set is absent
+        room.content = base || this.vanilla;
+        this.holdContent(room.content);
+      } else {
+        room.content = this.vanilla;
+        room.recoveryContentMissing = true;
+        this.log.warn(`[persist] ${room.code}: saved version ${savedVersion} is unavailable; checkpoint retained`);
+      }
       if (d.content?.plugins?.length) {
         const ids = d.content.plugins.filter(p => !p.auto).map(p => p.id);
         const settings = Object.fromEntries(d.content.plugins.filter(p => p.settings).map(p => [p.id, p.settings]));
-        const r = this.resolveContent(room, ids, settings);
+        const r = this.resolveContent(room, ids, settings, version);
         if (r.content && (d.content.vanilla !== false || r.content.cs === d.content.cs)) {
           room.content = Object.freeze({ ...r.content, ...(d.content.modeId ? { modeId: d.content.modeId } : {}) });
           this.holdContent(room.content);
@@ -2912,7 +2936,26 @@ export class Lobby {
    * @param {Room} room @param {string | null} key @param {object | null} checkpoint
    */
   startMatchWith(room, key, checkpoint, { departedPlayerIds = [] } = {}) {
-    if (room.recoveryContentMissing || (checkpoint?.requireCs && checkpoint.cs !== room.content?.cs)) return fail(ERR.CONTENT_NOT_READY);
+    room.recoveryError = null;
+    if (room.recoveryContentMissing) {
+      room.recoveryError = ERR.CONTENT_NOT_READY;
+      return fail(ERR.CONTENT_NOT_READY);
+    }
+    if (checkpoint?.requireCs && checkpoint.cs !== room.content?.cs) {
+      // a code upgrade moves app/sim (and so cs) while the version's data bytes stay identical: only that case crosses
+      // the upgrade; changed data or a plugin set still refuses. identity.js's cs computation is untouched.
+      const saved = room.recoverySavedContent;
+      const upgradeOnly = !!saved && !room.modded && !saved.plugins?.length
+        && !!saved.version && saved.version === room.content?.version
+        && sameDataSha256(saved.data, room.content?.data);
+      if (upgradeOnly) {
+        this.log.warn(`[lobby] ${room.code}: restoring ${room.version} checkpoint across a code upgrade`);
+      } else {
+        this.log.warn(`[lobby] ${room.code}: checkpoint cs ${String(checkpoint.cs).slice(0, 8)} != content cs ${String(room.content?.cs).slice(0, 8)}; checkpoint retained`);
+        room.recoveryError = ERR.CONTENT_NOT_READY;
+        return fail(ERR.CONTENT_NOT_READY);
+      }
+    }
     if (this.matchWorkerPool && !room.modded) return this.startMatchWithWorker(room, key, checkpoint, { departedPlayerIds });
     return this.startMatchWithLocal(room, key, checkpoint, { departedPlayerIds });
   }

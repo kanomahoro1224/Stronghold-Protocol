@@ -82,6 +82,10 @@ export function roomDoc(room) {
   return {
     code: room.code,
     ...(room.content ? { content: room.content } : {}),
+    // the official version and its mode survive a restart; without them restoreRooms fell back to the default version
+    version: room.version,
+    ...(room.modeId ? { modeId: room.modeId } : {}),
+    ...(room.soloUnlimited === true ? { soloUnlimited: true } : {}),
     mode: room.mode,
     difficulty: room.difficulty,
     consoleEnabled: !!room.consoleEnabled, aiPicksLast: !!room.aiPicksLast,
@@ -274,7 +278,8 @@ export function restoreServer({ doc, registry, lobby, now = Date.now(), log = no
     }
     stats.deferredMatches++;
     lobby.recoveryDocs?.set(key, entry);
-    log.warn?.(`[persist] ${key}: checkpoint retained for a later recovery attempt`);
+    const why = lobby.getRoom(key)?.recoveryError;
+    log.warn?.(`[persist] ${key}: checkpoint retained for a later recovery attempt${why ? ` (${why})` : ''}`);
   };
   for (const [key, raw] of ordered) {
     if (!raw) continue;
