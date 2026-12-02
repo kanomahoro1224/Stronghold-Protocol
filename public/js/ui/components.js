@@ -462,8 +462,14 @@ export function useModalFocus(open, onClose, boxRef) {
     modalStack.push(token);
     const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
     const box = boxRef.current;
-    // The independent guide and 干员调配 can open above a Modal (their z-index is higher than --z-modal).
-    const topmost = () => modalStack[modalStack.length - 1] === token && !document.querySelector('.guide, .lo');
+    // The independent guide and 干员调配 can open above a Modal, but 干员调配's own dialogs (导入/导出, confirmDialog) are
+    // lifted above .lo by loadout.css — yield only to a .guide/.lo whose computed z-index actually outranks this modal.
+    const zOf = (el) => parseInt(getComputedStyle(el).zIndex, 10) || 0;
+    const overlayAbove = () => {
+      const mine = zOf(box.closest('.modal') || box);
+      return [...document.querySelectorAll('.guide, .lo')].some((o) => zOf(o) > mine);
+    };
+    const topmost = () => modalStack[modalStack.length - 1] === token && !overlayAbove();
     const available = (el) => !el.matches(':disabled') && !el.closest('[inert]') && el.getClientRects().length > 0
       && getComputedStyle(el).visibility !== 'hidden';
     const tabbable = () => [...box.querySelectorAll('button, [href], input, select, textarea, [tabindex], summary')]

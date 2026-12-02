@@ -115,6 +115,24 @@ describe('干员调配 overlay (real server, headless Chrome)', { skip: !ENABLED
     }
     return null;
   }, i);
+  /**
+   * What the pointer hits at the dialog box's centre: while 干员调配 is open its dialogs must outrank .lo (z --z-modal + 4),
+   * otherwise the 导入/导出 and confirm buttons are covered and "do nothing".
+   */
+  const dialogHit = (page) => page.evaluate(() => {
+    const b = document.querySelector('.modal__box').getBoundingClientRect();
+    const el = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+    return {
+      inModal: !!el?.closest('.modal'),
+      modal: getComputedStyle(document.querySelector('.modal')).zIndex,
+      lo: getComputedStyle(document.querySelector('.lo')).zIndex,
+    };
+  });
+  const assertDialogOnTop = async (page, what) => {
+    const hit = await dialogHit(page);
+    assert.ok(hit.inModal, `${what}: the dialog is what the pointer hits at its centre (${JSON.stringify(hit)})`);
+    assert.ok(Number(hit.modal) > Number(hit.lo), `${what}: the modal outranks .lo (${JSON.stringify(hit)})`);
+  };
 
   test('desktop: choose S1 + 不装备 for 隐现, persisted, synced into the solo match, briefing entry, auto-close', async () => {
     const { ctx, page, problems } = await open();
@@ -182,6 +200,7 @@ describe('干员调配 overlay (real server, headless Chrome)', { skip: !ENABLED
       };
       const focused = () => page.evaluate(() => document.activeElement.getAttribute('data-testid'));
       await openImport();
+      await assertDialogOnTop(page, 'import');
       await page.click('.modal textarea');
       await page.keyboard.down('Shift');
       await page.keyboard.press('Tab');
@@ -251,13 +270,16 @@ describe('干员调配 overlay (real server, headless Chrome)', { skip: !ENABLED
     assert.equal(box.position, 'fixed', 'the modal keeps components.css `position: fixed`');
     assert.equal(box.inside, false, 'a sibling of .lo, so `.lo > *` needs no exception for it');
     assert.ok(Math.abs(box.y + box.h / 2 - box.vh / 2) < 2, `centred vertically (${JSON.stringify(box)})`);
+    await assertDialogOnTop(page, 'export');
     const payload = JSON.parse(await page.$eval('[data-testid="loadout-io-text"]', (t) => t.value));
     assert.equal(payload.kind, 'stronghold.loadout');
     assert.equal(payload.v, 2, 'v2: by operator (DESIGN §35.23)');
     assert.deepEqual(payload.byChar, stored.byChar, 'what is exported is what is stored');
     await page.screenshot({ path: path.join(OUT, 'loadout-export.png') });
-    await page.evaluate(() => [...document.querySelectorAll('.modal__actions .btn')].find((b) => b.textContent.trim() === '关闭').click());
+    // Esc closes only the export dialog (useModalFocus keeps ownership while .lo is open); the loadout stays
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.modal'), { timeout: 3000 });
+    assert.ok(await page.$('.lo'), 'Esc closes only the export dialog; the loadout stays');
 
     // wipe it, then 导入 the payload back
     await page.evaluate(() => localStorage.setItem('sp.pref.loadout', JSON.stringify({ v: 2, byChar: {}, ops: {} })));
@@ -272,6 +294,18 @@ describe('干员调配 overlay (real server, headless Chrome)', { skip: !ENABLED
     await page.waitForFunction(() => !document.querySelector('.modal'), { timeout: 5000 });
     await sleep(300);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sp.pref.loadout')).byChar), stored.byChar, 'round trip');
+
+    // 全部恢复默认's confirmDialog rides DialogHost (a keydown wrapper div, not a direct child of .app-root): it must clear
+    // .lo as well, and Esc closes only the confirm while the loadout stays
+    await clickSel(page, '[data-testid="loadout-more"]');
+    await clickSel(page, '.lo-pop--menu [role="menuitem"].is-danger');
+    await page.waitForSelector('.modal .modal__text', { visible: true, timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector('.modal__box')?.getAnimations().every((a) => a.playState === 'finished'), { timeout: 5000 });
+    await assertDialogOnTop(page, 'reset-all confirm');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.modal'), { timeout: 3000 });
+    assert.ok(await page.$('.lo'), 'Esc closes only the confirm; the loadout stays');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sp.pref.loadout')).byChar), stored.byChar, 'a cancelled reset changes nothing');
 
     // a payload of another tool is refused and leaves the loadout alone
     await clickSel(page, '[data-testid="loadout-import"]');
