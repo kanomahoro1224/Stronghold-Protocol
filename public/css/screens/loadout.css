@@ -701,10 +701,12 @@
 .lo-io__text::placeholder { color: var(--text-lo); }
 .lo-io__file { display: none; }
 
-/* .lo keeps --z-modal + 4 (sweep.js's 前往干员调配 must cover the report), so the dialogs opened over it — 导入/导出 and
-   卡片视图说明 (siblings of .lo) plus the shared confirmDialog (全部恢复默认/清空/持有, 自选「保存修改？」) — are lifted above
-   it while it is open. confirmDialog's Modal sits inside DialogHost's keydown wrapper div, hence a descendant match. */
-.app-root:has(> .lo) .modal { z-index: calc(var(--z-modal) + 6); }
+/* .lo keeps --z-modal + 4 (sweep.js's 前往干员调配 must cover the report), so the dialogs opened over it are lifted above
+   it while it is open. Two mounts: 导入/导出 and 卡片视图说明 render as siblings of .lo (direct children of .app-root);
+   the shared confirmDialog (全部恢复默认/清空/持有, 自选「保存修改？」) rides DialogHost, whose Modal sits one level deeper
+   inside its keydown wrapper div — hence the second rule for that wrapper. */
+.app-root:has(> .lo) > .modal { z-index: calc(var(--z-modal) + 6); }
+.app-root:has(> .lo) > div > .modal { z-index: calc(var(--z-modal) + 6); }
 
 /* Per-operator voice, a browser-local preference in roster and DIY details. */
 .lo-voice { display: flex; flex-wrap: wrap; align-items: center; gap: calc(0.12 * var(--ui-unit, 1rem)); padding: calc(0.14 * var(--ui-unit, 1rem)) 0; font-size: calc(.18 * var(--utility-text, var(--t))); }
