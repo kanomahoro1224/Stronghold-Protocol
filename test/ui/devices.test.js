@@ -592,6 +592,62 @@ describe('ui/device.js installDeviceSupport', () => {
     }
     assert.equal(f.doc.count('gesturestart'), 0, 'dispose removes the listeners');
   });
+
+  // 788e3d1dc took ui/device.js and css/devices.css wholesale from upstream dev (which has no such button) while
+  // index.html kept the markup: the rotate hint's 点击进入横屏 was visible and clickable but did nothing, and
+  // (orientation: portrait) — the Android WebView fallback of 981e2a5cc — went with it.
+  const hintWindow = (fs, userAgent = '') => {
+    const f = fakeWindow({ media: { '(any-pointer: coarse)': true }, touchPoints: 5, fs });
+    const button = (id) => Object.assign(emitter(), { id, hidden: true, textContent: '' });
+    const buttons = { 'rotate-hint-fullscreen': button('rotate-hint-fullscreen'), 'rotate-hint-pwa': button('rotate-hint-pwa') };
+    f.doc.getElementById = (id) => buttons[id] || null;
+    f.win.navigator.userAgent = userAgent;
+    return { ...f, buttons };
+  };
+
+  test('the rotate hint\'s 点击进入横屏 enters fullscreen where element fullscreen exists, and stays hidden where it does not', async () => {
+    const original = fullscreen.enter;
+    const entered = [];
+    fullscreen.enter = (win) => { entered.push(win); return Promise.resolve(true); };
+    try {
+      // Android Chrome: element fullscreen → the button is shown and a click asks for fullscreen (+ landscape lock)
+      const ok = hintWindow(true, ANDROID_CHROME);
+      const dispose = installDeviceSupport(ok.win);
+      try {
+        assert.equal(fullscreen.supported(ok.win), true);
+        assert.equal(ok.buttons['rotate-hint-fullscreen'].hidden, false, 'shown where fullscreen is supported');
+        ok.buttons['rotate-hint-fullscreen'].dispatch(new FakeEvent('click'));
+        assert.equal(entered.length, 1, 'the click reaches fullscreen.enter');
+        assert.equal(entered[0], ok.win);
+      } finally { dispose(); }
+    } finally { fullscreen.enter = original; }
+
+    // iPhone Safari: no element fullscreen → the button stays hidden (only 请将设备横屏), and the real enter() cannot
+    // go fullscreen here — no fake orientation lock
+    const ios = hintWindow(false, IPHONE_SAFARI);
+    const disposeIos = installDeviceSupport(ios.win);
+    try {
+      assert.equal(fullscreen.supported(ios.win), false);
+      assert.equal(ios.buttons['rotate-hint-fullscreen'].hidden, true, 'hidden without element fullscreen');
+      assert.equal(ios.buttons['rotate-hint-pwa'].hidden, true, 'no install offer in this context');
+      ios.buttons['rotate-hint-fullscreen'].dispatch(new FakeEvent('click'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(fullscreen.active(ios.win), false, 'a click on the hidden button enters no fullscreen');
+      assert.equal(ios.doc.fullscreenElement, null);
+    } finally { disposeIos(); }
+  });
+
+  test('source guard: the button wiring, its [hidden] rule and (orientation: portrait) stay in the tree', () => {
+    const js = readFileSync(new URL('../../public/js/ui/device.js', import.meta.url), 'utf8');
+    assert.match(js, /const fullscreenBtn = doc\?\.getElementById\?\.\('rotate-hint-fullscreen'\);/);
+    assert.match(js, /fullscreenBtn\.hidden = !fullscreen\.supported\(win\);/);
+    assert.match(js, /on\(fullscreenBtn, 'click', \(\) => \{ fullscreen\.enter\(win\); \}\);/);
+    // 981e2a5cc: some Android WebViews fire neither orientationchange nor screen.orientation's change
+    assert.match(js, /for \(const q of \['\(any-pointer: coarse\)', '\(pointer: coarse\)', '\(any-hover: hover\)', '\(prefers-reduced-motion: reduce\)', '\(display-mode: standalone\)', '\(orientation: portrait\)'\]\)/);
+    // .btn { display: inline-flex } (components.css) would otherwise beat the UA's [hidden] { display: none }
+    const css = readFileSync(new URL('../../public/css/devices.css', import.meta.url), 'utf8');
+    assert.match(css, /\.rotate-hint__fullscreen\[hidden\] \{ display: none; \}/);
+  });
 });
 
 // ---- HUD 🔍 buttons (research 09 §2.1 / §6.2 item 3) ------------------------------------------------------------------
