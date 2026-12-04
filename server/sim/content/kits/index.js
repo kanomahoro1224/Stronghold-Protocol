@@ -166,6 +166,7 @@ export const OPERATOR_KIT_FILES = Object.freeze([
   'op-tocka.js',
   'op-dminon.js',
   'op-oxi.js',
+  'op-morphs.js',
 ]);
 
 /**
@@ -380,6 +381,8 @@ export const VERSION_KIT_FILES = Object.freeze([
   'ver-hbound.js', // 旅骨
   'ver-fang2.js', // 历阵锐枪芬
   'ver-acrbot.js', // “暴躁铁皮”
+  'ver-caledo.js', // 镜匠
+  'ver-bdhkgt.js', // 截云
 ]);
 
 /**
@@ -445,6 +448,13 @@ export const PENDING_KIT_CHARS = Object.freeze([]);
  * once a listed operator gets a 自选 kit or loses its tier kit.
  */
 export const PENDING_DIY_KIT_CHARS = Object.freeze([]);
+
+/**
+ * 自选 operators who entered a version pool with no kit at all (no tier kit, so they cannot sit in
+ * PENDING_DIY_KIT_CHARS, and not a 预备干员). The kitted gate drops them. Empty: 莫菲丝 (char_4152_morphs)
+ * now has ops/op-morphs.js.
+ */
+export const PENDING_NEW_DIY_CHARS = Object.freeze([]);
 
 // Vite 构建期用 glob 把 ops/ 下每个 kit 文件静态收进 bundle，运行期按文件名查表。
 // 只写 `import(\`./ops/${file}\`)` 的话构建期无法静态分析，产物里没有这些 chunk，页面会 404（op-mantra.js 等）。
