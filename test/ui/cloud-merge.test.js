@@ -6,7 +6,7 @@ import {
   mergeLoadoutDoc, mergeLoadoutDocs, mergeOwnershipDoc, mergeDiyDocs, mergeSkinDocs, mergeExtrasDocs,
   readLocalExtras, applyExtras, readLocalLoadouts, applyLocalLoadouts, extrasSize, EXTRAS_VERSION,
 } from '../../public/js/ui/cloudMerge.js';
-import { DEFAULT_VERSION } from '../../shared/versions.js';
+import { DEFAULT_VERSION, VERSIONS } from '../../shared/versions.js';
 
 function withStorage(fn) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -81,7 +81,11 @@ test('versioned local loadouts: old single v2 is copied to every known version o
     localStorage.setItem('sp.pref.loadout.act3autochess-v3_1', JSON.stringify({ v: 2, byChar: { char_a: { skill: 4 } }, ops: {} }));
     const second = readLocalLoadouts();
     assert.equal(second.versions['act3autochess@V3_1'].byChar.char_a.skill, 4, 'existing per-version key wins over the seed');
-    assert.equal(applyLocalLoadouts(second), 5, 'all five official versions are written');
+    assert.equal(applyLocalLoadouts(second), VERSIONS.length, 'every official version of the registry is written');
+    // 第三期下半 (act3autochess@V3_1_1) is an official version too: it gets its own per-version key and document.
+    assert.equal(second.versions['act3autochess@V3_1_1'].byChar.char_a.skill, 1, 'V3_1_1 is read from its own version');
+    assert.equal(JSON.parse(localStorage.getItem('sp.pref.loadout.act3autochess-v3_1_1')).byChar.char_a.skill, 1,
+      'V3_1_1 is written to its own per-version key');
 
     const seeded = { v: 2, byChar: { char_a: { skill: 1 } }, ops: {}, seeded: true };
     const cloudV3 = { v: 2, byChar: { char_a: { skill: 6 } }, ops: {} };
