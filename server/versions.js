@@ -21,6 +21,7 @@
 //   content(id)                            the room content base: frozen { cs, vanilla: true, version, plugins: [] }
 //                                          (the default: { cs, vanilla: true, plugins: [] }, no `version`)
 //   data(id), dataOfCs(cs)                 the version's data (lazy), null for a disabled id
+//   dataHashesOf(id)                       every data file's sha256 of another version (the default / an unknown id: null)
 //   offered(id, roomMode)                  the DIFFICULTIES whose official mode the version has for that room mode
 //   modesOf(id, roomMode), laddered(…)     the official modes of that room mode in sortId order, and whether they are
 //                                          more than one per difficulty (规程's solo: 规程等级 1–20 and 极速模拟) — such a
@@ -215,6 +216,17 @@ export function createVersionSets({ enabled, defaultId = DEFAULT_VERSION, dataDi
     },
     /** @param {string} id */
     data: (id) => (id === DEFAULT_VERSION ? (ids.includes(id) ? defaultData || getData() : null) : load(id)),
+    /**
+     * The sha256 of every data file of an enabled non-default version (the default's data is the server's own, and an
+     * unknown / disabled id has none): what a checkpoint compares against to tell a code upgrade from changed data.
+     * @param {unknown} id
+     * @returns {Record<string, { sha256: string }> | null}
+     */
+    dataHashesOf(id) {
+      const v = typeof id === 'string' ? others.get(id) : null;
+      if (!v) return null;
+      return Object.fromEntries(Object.entries(v.content.data).map(([k, f]) => [k, { sha256: /** @type {any} */ (f).sha256 }]));
+    },
     /** @param {string} cs */
     dataOfCs(cs) {
       const id = cs === vanilla.cs && ids.includes(DEFAULT_VERSION) ? DEFAULT_VERSION : byCs.get(cs);

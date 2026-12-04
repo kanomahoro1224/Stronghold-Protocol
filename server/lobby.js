@@ -312,11 +312,11 @@ export const BOT_NAMES = Object.freeze(['AI·华法琳', 'AI·阿米娅', 'AI·�
 
 const OK = Object.freeze({ ok: true });
 const fail = (code, detail) => (detail ? { error: code, detail } : { error: code });
-/** Every data file's sha256 identical (same key set): the version's bytes unchanged, only app/sim moved (a code upgrade). */
+/** Every data file's sha256 identical (same non-empty key set): the version's bytes unchanged, only app/sim moved (a code upgrade). */
 const sameDataSha256 = (a, b) => {
   if (!a || !b) return false;
   const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((k) => !!a[k]?.sha256 && a[k].sha256 === b[k]?.sha256);
+  return keys.length > 0 && keys.length === Object.keys(b).length && keys.every((k) => !!a[k]?.sha256 && a[k].sha256 === b[k]?.sha256);
 };
 /** A match's answer to a request as the platform replies it: OK, or its error (an unknown code: INTERNAL). */
 const matchAnswer = (res) => (res && typeof res === 'object' && res.error
@@ -1131,17 +1131,17 @@ export class Lobby {
       room.matchCount = Number.isInteger(d.matchCount) && d.matchCount >= 0 ? d.matchCount : 0;
       if (typeof d.modeId === 'string' && d.modeId) room.modeId = d.modeId;
       if (d.soloUnlimited === true) room.soloUnlimited = true;
-      // the saved content stays reachable for the cross-upgrade cs gate in startMatchWith
-      room.recoverySavedContent = d.content || null;
-      const base = usable ? this.baseContent(version) : null;
-      if (base || version === DEFAULT_VERSION) {
-        // the default version keeps its old behaviour even on a server whose vanilla set is absent
-        room.content = base || this.vanilla;
-        this.holdContent(room.content);
-      } else {
+      // the saved content stays reachable for the cross-upgrade cs gate in startMatchWith (its data hashes come from
+      // the document's contentData: a document written before those were kept has none, and never crosses an upgrade)
+      room.recoverySavedContent = d.content ? { ...d.content, data: d.content.data || d.contentData || null } : null;
+      if (savedVersion !== DEFAULT_VERSION && !usable) {
         room.content = this.vanilla;
         room.recoveryContentMissing = true;
         this.log.warn(`[persist] ${room.code}: saved version ${savedVersion} is unavailable; checkpoint retained`);
+      } else {
+        // the default version keeps its old behaviour even on a server whose vanilla set is absent
+        room.content = this.baseContent(version) || this.vanilla;
+        this.holdContent(room.content);
       }
       if (d.content?.plugins?.length) {
         const ids = d.content.plugins.filter(p => !p.auto).map(p => p.id);
@@ -2945,9 +2945,11 @@ export class Lobby {
       // a code upgrade moves app/sim (and so cs) while the version's data bytes stay identical: only that case crosses
       // the upgrade; changed data or a plugin set still refuses. identity.js's cs computation is untouched.
       const saved = room.recoverySavedContent;
+      const cur = this.versions?.dataHashesOf?.(room.version);
       const upgradeOnly = !!saved && !room.modded && !saved.plugins?.length
         && !!saved.version && saved.version === room.content?.version
-        && sameDataSha256(saved.data, room.content?.data);
+        && saved.cs === checkpoint.cs
+        && !!cur && sameDataSha256(saved.data, cur);
       if (upgradeOnly) {
         this.log.warn(`[lobby] ${room.code}: restoring ${room.version} checkpoint across a code upgrade`);
       } else {

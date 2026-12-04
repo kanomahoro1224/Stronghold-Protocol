@@ -31,6 +31,7 @@ import { countRecoveryRemoval, pruneRecovery, recoveryRemovalReason, resumeWindo
 import { performance } from 'node:perf_hooks';
 import { t } from '../shared/i18n.js';
 import { DIFFICULTIES, MAX_SEATS, ROOM_CODE_LEN } from '../shared/constants.js';
+import { DEFAULT_VERSION } from '../shared/versions.js';
 
 /** Document layout version (bumped when the shape below changes). */
 export const PERSIST_VERSION = 1;
@@ -132,7 +133,14 @@ export function snapshotServer({ registry, lobby, matchDocs = null, now = Date.n
       const key = ctx?.match && !ctx.ended && !ctx.disposed ? ctx.queue && !ctx.room ? `queue:${ctx.match.roomCode}` : ctx.room?.code || s.roomCode : null;
       return sessionDoc(s, now, key);
     }),
-    rooms: [...lobby.rooms.values()].map((room) => ({ ...roomDoc(room), hasMatch: !!room.match })),
+    rooms: [...lobby.rooms.values()].map((room) => {
+      const doc = { ...roomDoc(room), hasMatch: !!room.match };
+      // Another official version's data hashes: restoreRooms needs them to tell a code upgrade (only app/sim moved)
+      // from changed data. The default version's rooms keep their old document shape.
+      const hashes = room.version && room.version !== DEFAULT_VERSION ? lobby.versions?.dataHashesOf?.(room.version) : null;
+      if (hashes) doc.contentData = hashes;
+      return doc;
+    }),
     matches,
     matchDepartures,
     matchBattleSeq,
