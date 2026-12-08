@@ -910,7 +910,7 @@ The trophies icon uses the existing asset manifest. Compaction and export/import
 
 A strategy earns its corner badge after 3 successful defenses (`bands.victorCount`; [research 01](../research/01-core-rules.md)).
 The stats page, the lobby's achievement dialog and the strategy draft's wall (`screens/bandDraft.js` draftRecords) all read
-`strategyBadgeIds`. [ASSUMED] Progress is inherited across the six official versions by strategy portrait (the
+`strategyBadgeIds`, so the three never disagree. [ASSUMED] Progress is inherited across the six official versions by strategy portrait (the
 14 renamed IDs have the same `bands.iconId`); use the current catalog ID and `victorCount` for display. The badge
 list and draft pass count accumulate across versions, while the statistics version/season filters still scope the
 match counts, rankings and trophies. The plugin toggle continues to apply to badges.
