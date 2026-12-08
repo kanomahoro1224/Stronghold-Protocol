@@ -47,7 +47,7 @@ S→C:
   PREP for audio feedback. No replay on reconnect/resync and no settlement backfill; battle audio uses `layer` tuples
   from the displayed field. Older clients can ignore this notification without changing gameplay.
 - `m.peek {seq, ops: {[playerId]: [{id, golden?, eq?}]}}` — the answer to `g.peek {open: true}` (the requester only): every
-  other seat's on-field operators (all seats for a spectator) as `m.private boardOps` has them (board chess only, the field-record char id + the
+  other seat's on-field operators as `m.private boardOps` has them (all seats for a spectator; board chess only, the field-record char id + the
   elite bit + `eq`, the kinds of the items it carries in order: 0 a normal item, 1 a fused one — never an item id; `[]`
   for an eliminated seat). While the flyout stays open, `m.peek {seq, seat, ops}` replaces one seat when its layout
   changes (an operator added / removed / made elite, an item equipped or taken off; a move sends nothing). The subscription ends on
