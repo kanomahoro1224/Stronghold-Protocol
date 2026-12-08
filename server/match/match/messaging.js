@@ -6,6 +6,7 @@
 // `args` so the client can fill the localized config.broadcasts template.
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { canTest } from './practice.js';
 import { DELAYS } from './common.js';
 import { wireMessage } from '../../../shared/i18n.js';
 
@@ -66,6 +67,13 @@ export class MatchMessaging {
 
   /** Send pending m.private (per player, only when changed) and m.public (throttled ≤ 10/s). */
   flush(forcePublic = false) {
+    if (this.test && !this.disposed) {
+      const ps = this.players.get(this.hostId);
+      if (ps?._testInfFunds && canTest(this,ps) && ps.funds !== 99999) {
+        ps.funds = 99999;
+        this.markPrivate(ps);
+      }
+    }
     if (this.disposed) return;
     if (this._privDirty.size) {
       const list = [...this._privDirty];

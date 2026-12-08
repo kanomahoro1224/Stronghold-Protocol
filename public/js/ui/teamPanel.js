@@ -124,7 +124,7 @@ export function rowLpTip(lp, cap = 10) {
 //
 // 数据按观众裁剪（PR #922 批注）：m.public 不携带 boardOps（它是一条广播，会绕过 g.watch）；自己的干员来自
 // m.private.boardOps，队友的来自 g.peek → m.peek（server/match/match/peek.js，状态通道：只读名册流、常开、
-// 除自己外所有座位），或来自屏上的侦察 / 战场视图（game.js flyOpsFor，屏上优先）。场上没有干员的座位
+// 参赛者除本人外、观战席全部座位），或来自屏上的侦察 / 战场视图（game.js flyOpsFor，屏上优先）。场上没有干员的座位
 // （已淘汰、已离场）仍显示盟约（本就是公开的），干员列为空。
 // 侧边栏展开的干员只需要上场的干员和干员是否精英化的情况，优化逻辑为独立消息通道，不越界传输g.watch的详细战场信息
 
@@ -473,8 +473,7 @@ function BondsFlyout({ players, myId, open, onBond = null, flyOps = null, seatBo
  *   onBond: opens the bond detail popup for that seat (game.js openBond, `from: 'fly'`: its ‹ › walk that row, bondPopupNav)
  *   onOp: opens a flyout operator's card, called `(u, player)` (game.js setDetail, the bench operator's panel)
  *   layersDisabled: 联防 / boss — layers no longer stack, so the flyout discs freeze their pips like the top strip
- *   onFlyToggle: 浮窗展开 / 收起（game.js actions.peek → g.peek），服务端据此订阅 / 解除；观战席不传（服务端拒绝其 g.peek，
- *     它的干员列只显示屏上的战场）
+ *   onFlyToggle: 浮窗展开 / 收起（game.js actions.peek → g.peek），服务端据此订阅 / 解除；观战席同样使用。
  *   online: 连接是否在线 —— false → true 的边沿会收起浮窗（服务端此时已丢弃订阅）
  */
 export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = false, observe = null, self: selfLive = null, cap = 10, uniteLocal = null, spMarks = null, flyOps = null, seatBonds = null, onBond = null, onOp = null, layersDisabled = false, onFlyToggle = null, online = null, badges = null }) {
@@ -531,12 +530,13 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
     if (!bondsOpen) {
       el.style.removeProperty('--fly-left');
       el.style.removeProperty('--fly-x0');
+      el.style.removeProperty('--fly-bonds');
       return undefined;
     }
     let frame = null;
     // The strategy is a square as tall as the shortest roster row; the window then runs from the widest roster row
-    // (the 正在查看 eye badge widens it) to the 指令 column's left edge, and the two scrolling halves (bonds /
-    // operators) split what is left.
+    // (the 正在查看 eye badge widens it) to the 指令 column's left edge. Fit the operator roster first, with the
+    // bond column at least as wide.
     const layout = (heights) => {
       const box = el.getBoundingClientRect();
       const vw = globalThis.innerWidth || document.documentElement.clientWidth || 1920;
@@ -559,7 +559,22 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
         const r = tool.getBoundingClientRect();
         if (r.width > 0 && r.top < box.bottom && r.bottom > box.top && r.right > start) width = Math.min(width, Math.round(r.left - start - 8));
       }
-      el.style.setProperty('--fly-w', `${Math.max(220, width)}px`);
+      const windowWidth = Math.max(0, width);
+      el.style.setProperty('--fly-w', `${windowWidth}px`);
+      const window = el.querySelector('.team__fly-window');
+      const row = el.querySelector('.team__fly-row');
+      if (!window || !row) return;
+      const padding = node => {
+        const style = getComputedStyle(node);
+        return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      };
+      const available = Math.max(0, windowWidth - padding(window) - square - 2 * parseFloat(getComputedStyle(row).columnGap));
+      const contentWidth = selector => Math.max(0, ...[...el.querySelectorAll(selector)].map(track =>
+        track.getBoundingClientRect().width + padding(track.parentElement)));
+      const bonds = contentWidth('.team__fly-bonds .team__fly-track');
+      const ops = contentWidth('.team__fly-ops .team__fly-track');
+      const opMinimum = Math.min(ops, available / 2);
+      el.style.setProperty('--fly-bonds', `${Math.min(Math.max(bonds, available / 2), available - opMinimum)}px`);
     };
     const measure = () => {
       frame = null;
@@ -576,7 +591,8 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
     const schedule = () => { if (frame == null) frame = requestAnimationFrame(measure); };
     const observer = new ResizeObserver(schedule);
     observer.observe(el);
-    for (const row of el.querySelectorAll('.team__row')) observer.observe(row);
+    for (const row of el.querySelectorAll('.team__row, .team__fly-track')) observer.observe(row);
+    for (const obstacle of (el.closest('.gm') || document).querySelectorAll('.gm__effects, .shopbar, .shopbar__tools')) observer.observe(obstacle);
     measure();
     globalThis.addEventListener('resize', schedule);
     return () => {

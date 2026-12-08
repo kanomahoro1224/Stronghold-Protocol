@@ -286,6 +286,8 @@ test('成就统计 window (ui/achievements.js AchievementPanel): the project Mod
   // Modal owns the focus trap, Escape and the focus restore: no second overlay of our own inside the panel
   assert.doesNotMatch(dlg, /useModalFocus|role="dialog"|ach__box/);
   // the lineup's portraits, 自选 units and gear: nothing on the lobby path loads chess / items / backups
+  // the lineup's portraits, 自选 units and gear: nothing on the lobby path loads chess / items / backups.
+  // This branch keeps the panel's records local, so upstream's gameplay-plugin filtering assertions do not apply.
   assert.match(dlg, /useData\('config', 'assets', 'chess', 'bonds', 'bands', 'items', 'backups'\)/);
   // an alphabetic title gets ': ', as on the hub and the title screen
   assert.match(dlg, /scriptOf\(t\('卫戍协议'\)\) === 'alphabetic' \? ': ' : '：'/);

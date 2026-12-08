@@ -325,7 +325,7 @@ a spectator — no PlayerState, a stand-in with `alive: false` — that every wa
 (`_viewers()`: the first field of each battle, the 联防 spec, the first boss field, `g.watch` anything; `addSpectator`
 also resends the state on a join mid-match and each resume); it never gets `m.private` / `m.toast` / `m.unitStats`, is
 never a field's player or authority, its `b.start` spec omits the players' `contentInfo.funds` (`_spectatorSpec`: read by
-no battle effect), it gets the settlement's `m.result`, and `handle()` answers only its `g.watch` (else `SPECTATOR`).
+no battle effect), it gets the settlement's `m.result`, and `handle()` answers its `g.watch` and read-only `g.peek` (else `SPECTATOR`).
 The rest of this section is the legacy server-run mode
 (`SP_COMBAT=server`):
 `g.watch { fieldId }`: any live field during COMBAT / 联防; while no battle field is up (PREP, drafts, SETTLE)
@@ -818,7 +818,7 @@ items — the copied items arrive unequipped in the hand, PRTS 画卷 备注 "�
 
 **人事部记录特殊刷新与商店卡片类型。** 人事部记录的特殊刷新包含干员和装备（维护者核对官方录屏，2026-11-11）。干员栏保留第一盟约优先，装备栏重新抽取当前等级内普通装备并遵守库存；空、已购买和冻结栏同样刷新。保留特殊刷新不支付主动刷新费用、不增加主动刷新计数的行为。装备抽样复用已有指令换装池；录屏仅确认刷新范围，没有新增概率权重证据。
 
-**伊桑出售奖励的候选盟约、等级与自身限制。** SERVER_MOST_BOND uses the triggering garrison event to distinguish its sale variant from the prep-start variant. Sale rewards exclude BOARD_ALL_CHESS counting-only bonds (绝技 has no member operators) before comparing member counts; official captures with 3 绝技 and 2 助力 show Ethan granting 罗比菈塔. Rewards are capped at the current shop level and cannot return the source operator in either form, including copies just returned by the sale. Prep-start grants retain the upstream bond selection, row conditions and shop-level cap. Tied maxima and stock handling are unchanged; an out-of-stock member bond does not fall back to a smaller bond.
+**SERVER_MOST_BOND 的候选盟约、等级与自身限制。** All SERVER_MOST_BOND triggers (第三期 伊桑 on sale, 第一期 伊桑 on gain, 余 / 机械师 at prep start) exclude BOARD_ALL_CHESS counting-only bonds (绝技 has no member operators) before comparing member counts; official captures with 3 绝技 and 2 助力 show Ethan granting 罗比菈塔. Rewards are capped at the current shop level, and variants whose text specifies self-exclusion (伊桑) cannot return the source operator in either form, including copies just returned by the sale. Prep-start grants retain their row conditions and shop-level cap. Tied maxima and stock handling are unchanged; an out-of-stock member bond does not fall back to a smaller bond.
 
 **教鞭 offers a personal choice of three 战术特训 cards (0.2.2); “神秘顾客” stays a random bounty.** The official Arts open a
 personal 悬赏 choice ("选择一项（特殊）悬赏任务进行挑战", `choice_event hunter_band_1`, choiceType `PERSONAL_CHOOSE`). 教鞭
@@ -1191,7 +1191,7 @@ A mode-off bond with members stays the single `off` row and does not gain `effec
 eliminated (nobody can watch them; the result screen reads `m.result`'s own bonds), and per phase: `draft { order, turn, picks, skipsLeft, turnDeadline, turnSeconds, untimed }` (BAND_DRAFT),
 `sp { family, name, desc, eventId, cards:[{ idx, kind:'bounty'|'item'|'tactic', id, name, desc, tier, descRaw?, coin?,
 payout?, rounds?, enemyKey?, count?, price?, team?, tacticKind? }], order, turn, picks:{pid: idx}, taken:{idx: pid}, untimed }`
-(SP_DRAFT), `teamLp` / `bossHp {hp,max}` (Final Assault on), `leaderTop` (during a leader fight, every version since §37.149: up to 3 `{pid,uid,chess,tier,dmg}` of the operators that dealt the most to this pool), `overtimeAt` (最终攻势 / 隐秘核心: ms epoch when the
+(SP_DRAFT), `teamLp` / `bossHp {hp,max}` (Final Assault on), `leaderTop` (during a leader fight, every version since §37.149: up to 3 `{pid,uid,chess,tier,dmg,diy?}` of the operators that dealt the most to this pool; a DIY row carries its owner’s current match pick for the portrait), `overtimeAt` (最终攻势 / 隐秘核心: ms epoch when the
 overtime drain starts; `deadline` = the level's 120 s countdown), `unite { helpers, leakers }` (UNITE).
 `players[].status`: INFO_CHECK ready/deciding · drafts ready (picked) / deciding (their turn) / acting (waiting) ·
 PREP ready/acting · COMBAT/boss combat/done · UNITE helping/done · others done · `left` / `dead` override.
@@ -1224,15 +1224,15 @@ visible in prep).
 
 `g.peek { open }` / `m.peek` — the flyout's operator table. `open: true` subscribes the asking seat for the current
 round and phase and answers `m.peek { seq, ops: { [pid]: [{ id, golden? }] } }` with the lean lists of every other
-seat (the own seat never: that one is `m.private boardOps`); a repeat `open: true` in the same round and phase within
+seat (a player’s own seat uses `m.private boardOps`; spectators receive all seats); a repeat `open: true` in the same round and phase within
 a second is a re-render and keeps the earlier answer, but a round / phase change always answers again with a full
 snapshot (the new subscription's `known` is empty; without it the flush after the intent would send one per-seat frame
 per seat instead). A later layout change (add / remove / elite only, never a move) pushes `m.peek { seq, seat, ops }`
 to every open subscriber that may see that seat. `open: false`, a disconnect, a leave, and a round / phase change drop
 the subscription (the client collapses the flyout on the same boundaries, and after a reconnect closes it again);
 `ops: []` clears a seat. Nothing here goes into `m.public`, nothing
-is written to disk, and a spectator seat is refused like every other intent but `g.watch` (the client does not send
-it from a spectator seat, nor a mount-time `open: false`). A bond opened from a flyout row (`from: 'fly'`) steps ‹ ›
+is written to disk. Spectators may subscribe to the read-only roster channel as well as `g.watch`; the client sends no
+mount-time `open: false`. A bond opened from a flyout row (`from: 'fly'`) steps ‹ ›
 through that row's bonds only (ui/teamPanel.js `bondPopupNav`), never through the top strip's.
 
 Bond layers in the views (DESIGN §20.15): from the end of COMBAT (`_finishCombat`, every normal result in) until SETTLE,

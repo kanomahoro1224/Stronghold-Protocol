@@ -66,6 +66,7 @@ export const SKIPPED_CI_STEPS = [
   { job: 'test', name: 'Python deps for the local-extract tests', why: 'GitHub runner: installs Pillow for fx.py; a runner setup step, not a check' },
   { job: 'test', name: 'Build production client', why: 'CI builds the client in every job; run `npm run build` yourself (buildProductionClient is the same commands)' },
   { job: 'golden', name: 'Full Golden regression check', run: 'npm run golden', why: 'run `npm run golden` separately for the full corpus' },
+  { job: 'golden-versions', name: 'Historical version Golden check', run: 'node tools/golden.mjs --version ${{ matrix.version }}', why: 'run `node tools/golden.mjs --version <id>` separately for each historical version' },
 ];
 
 /**

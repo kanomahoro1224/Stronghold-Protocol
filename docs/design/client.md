@@ -910,7 +910,10 @@ The trophies icon uses the existing asset manifest. Compaction and export/import
 
 A strategy earns its corner badge after 3 successful defenses (`bands.victorCount`; [research 01](../research/01-core-rules.md)).
 The stats page, the lobby's achievement dialog and the strategy draft's wall (`screens/bandDraft.js` draftRecords) all read
-`strategyBadgeIds`, so the three never disagree.
+`strategyBadgeIds`. [ASSUMED] Progress is inherited across the six official versions by strategy portrait (the
+14 renamed IDs have the same `bands.iconId`); use the current catalog ID and `victorCount` for display. The badge
+list and draft pass count accumulate across versions, while the statistics version/season filters still scope the
+match counts, rankings and trophies. The plugin toggle continues to apply to badges.
 
 [ASSUMED] Alliance usage means active in the local player's final settlement: once per match, independent of layers;
 inactive bonds retaining layers, teammates and partial quit snapshots do not count. The 0.3.0 storage version (v2, the
@@ -1080,28 +1083,23 @@ panel disables a gameplay switch whose manifest does not declare the room's vers
 `kind: 'plugins'` set's download state.
 
 **Settings by operator.** Chess ids are reused for other operators across versions (第一期下半's `chess_char_1_02_a` is
-讯使, 第二期下半's 角峰), so each version's `sp.pref.loadout` = `{ v: 2, byChar, ops }` is keyed by charId; the default
-version keeps the historical key and another version uses `loadout.<slug>` (Cloud Save V2.1, `loadoutModel.loadoutPrefKey`).
-The loadout is therefore independent per version, while `sp.pref.ownership` = `{ v: 2, notOwnedChars }` stays
-account-global. `loadoutStore.entries` / `notOwned` stay views by the chess ids of the
+讯使, 第二期下半's 角峰), so `sp.pref.loadout` = `{ v: 2, byChar, ops }` and `sp.pref.ownership` = `{ v: 2, notOwnedChars }`
+are keyed by charId and shared by every version. `loadoutStore.entries` / `notOwned` stay views by the chess ids of the
 data on screen (`loadoutModel.charKeyMap` — a chess id → its operator, an operator → its loadout slot first —,
 `entriesView`, `ownershipModel.notOwnedView`), rebuilt whenever that data changes (`installSettingsViews`, main.js) and
 before a send; an edit is written back through the map of the view it was made on (`setEntries` / `setNotOwned` `base`;
 `rebaseByChar` / `rebaseChars`), so an edit of a stale view is re-based, never filed under another version's operator;
 operators the view does not show are kept. A v1 store (by 第二期下半's chess ids) migrates through 第二期下半's
 `/data/chess.json`, fetched directly (`loadDefaultCharMap`, never through data.js, which may show another version);
-nothing is sent before it settles, and a store that could not migrate is not sent against another version's data. The
-old single v2 document is copied to every known version that has no document yet (`seedVersionLoadouts`), never
-overwriting an existing per-version store. 自选
+nothing is sent before it settles, and a store that could not migrate is not sent against another version's data. 自选
 picks are per version (`diyModel.diyPrefKey`: `sp.pref.diy` for 第二期下半, `sp.pref.diy.<slug>` else; `diyVersion` =
 `pageVersion()`). 导出 writes v2 (`byChar`, `notOwnedChars`; 自选 names a non-default `version`); 导入 reads v1 (mapped
 through 第二期下半's chess, `importedEntries` / `importedNotOwned`) and v2. A v1 id that is not its operator's own chess in
 第二期下半 (two operators have a hidden droppable chess there, chess_char_5_18_a / chess_char_6_10_a — the visible ones of
-第二期上半) is dropped by the migration and a v1 import, so a mark on it never marks the visible chess. The default
-version's v2 store also carries the v1 fields (`entries`, `notOwned`) by 第二期下半's chess ids whenever the page has that
-map (loaded for the migration or a v1 import, or the server's own files on screen; else the copy stored before), which
-this build ignores and an older build on the same origin reads (a rollback, builds side by side); per-version stores stay
-v2 documents without that legacy view. Older builds refuse a v2 export
+第二期上半) is dropped by the migration and a v1 import, so a mark on it never marks the visible chess. The v2 stores also
+carry the v1 fields (`entries`, `notOwned`) by 第二期下半's chess ids whenever the page has that map (loaded for the
+migration or a v1 import, or the server's own files on screen; else the copy stored before), which this build ignores
+and an older build on the same origin reads (a rollback, builds side by side); older builds refuse a v2 export
 (来自更新的版本). Every sync (loadout, 干员持有, 自选, skins, card)
 waits for the data the server checks against (`canSendSettings`): never while the page's content loads; in a room once
 the room's content is on the page; outside a room only while the page shows the server's default version (the server
@@ -1553,6 +1551,8 @@ Covenant rendering and controls retain the mixed hand and visible temporary row.
 
 已激活（且未禁用）的盟约圆盘在每一档都画全亮的一圈外环和点亮的中央盘，圆盘本身不表示档位。规程用 `bondBoardIcon/1_1`（没有缺口的整圈，§37.340，维护者 2026-11-22）：依据是官服规程截图（PR #923 评论里的第 11 回合），盟约栏里灵巧Ⅱ、精准Ⅰ、不屈Ⅱ、绝技Ⅰ的中央盘和外环完全相同，外环都是完整的一圈；圆盘上方的罗马数字和盟约卡片的「阶段」标签是官方阶段等级（§37.341，见上文），不一定等于档位：激活的调和、协防干员、独行和不足 80 层的远见都不显示，1 档的迅捷满 40 层显示Ⅱ（灵巧只有一个人数门槛，截图里它的Ⅱ来自层数，满 40 层）。盟约各期用 `N_N`，N 是该盟约的第一档人数（`thresholds[0]`，最多 4），每一档都一样：官方录像里维多利亚 7 人（已过第二档 6 人）仍是三段的整圈，迅捷、奇迹是两段，调和是一圈；上方没有数字（§37.342，四期录像，例如 BV1yyC9BPEXV 1600 s、BV1X6wRzhEVU 840 s、BV1Wrw2zZE1x 850 / 950 / 1165 s）。§37.340 曾按维护者的决定让盟约各期也画 `1_1`（当时没有盟约录像），已由录像取代。盟约卡片左上角的圆盘不同：同一张规程截图里打开的不屈卡片（门槛 [2,3]，3 人，已激活）圆盘是两段的 `2_2`（正上方和正下方各一个缺口），所以卡片圆盘激活后在规程也按第一档人数画 `N_N`（限在 1–4，`[1]` 为 `1_1`），和盟约各期一样（`bondFrame` / `BondDisc` 的 `split`，卡片传 true；§37.342 复审后的修正）；盟约各期的卡片圆盘本来就是 `N_N`（BV1yyC9BPEXV 1600 s 维多利亚卡片三段）。卡片里未激活和本局禁用的圆盘照旧画进度 `N_k` 和 `1_0`（截图里没有这两种卡片）。分段外环只表示未激活时的人数进度，这时中央盘是灰的；只有人数已达到最低激活人数却未激活时例外，画全亮的 `N_N`（中央盘点亮，按 77 单位的尺寸，[ASSUMED]：很少见，官方截图里没有这种情况）。开局信息确认、本局信息和本局禁用干员分组里还没有达到任何档位，那里的圆盘不带档位（`data-tier`）；未禁用的圆盘按本版本的激活外环画（规程 `1_1`，盟约各期按第一档人数的 `N_N`，不跟卡片圆盘；盟约各期的开局信息确认没有录像核对，[ASSUMED]）。盟约版本套用规程主题（`.gm__bonds--pf`）时外环同样按盟约各期的规则画（[ASSUMED]：主题换外观，不换版本的规则）。PR #994（§37.336）曾让外环按档位分段、只点亮中央盘，已由此取代。“阵容不完整”角标绝对定位在圆盘右上方，不参与内部网格排版。
 
+同盟速查依各行内容统一分配两列宽度：优先完整显示最长的干员名单，盟约栏至少与干员栏等宽；不足时两列等宽并独立横向滚动。随内容及可用空间变化重排。
+
 盟约栏、同盟盟约速查及其卡片的 ‹ › 共用 `stripBondList` 的显示资格：`noStack` 盟约的内部层数不显示，不能单独使零人且未激活的盟约留在栏内；仍有成员或已激活时显示。可叠层盟约仍可因已有层数保留。
 
 规程的 `noStack` 盟约显示激活状态且没有层数；零人且未激活时，服务端不会因过时的内部计数保留其条目。盟约各期仍保留内部层数，界面按上文的共同筛选隐藏无成员图标。
@@ -1622,3 +1622,11 @@ The button and shortcut permit Ready with pending overflow after a confirmation 
 will be destroyed on battle entry; summons return next prep. Funds and unused-command reminders share the same
 dialog. Muting the command reminder never suppresses the overflow warning. Source: official multiplayer Ultimate
 screenshots supplied 2026-11-27.
+
+### Test room sidebar
+
+Only the host of a marked test match mounts the sidebar. The original command editor and its audit view remain available. The sidebar sends validated `g.test` commands. Pending absolute bond edits are coalesced per bond. The host receives the enemy plan, queued round, practice mode and damage samples in `m.private.testPanel`.
+
+[ASSUMED] Practice is a web testing aid. A practice round runs on the server so live enemy additions and the persistent target share one simulation. The host gets a separate field. Other players retain normal fields. The next round restores the match's combat setting. No practice results are eligible for ordinary records.
+
+The practice seat keeps its actual report but skips settlement and 联防, even with the normal wave present. When every boss field is practice, ending it leaves both pools alone and opens a fresh prep for the same stage unless a jump was queued. A real boss field still decides the outcome. See [PLAYING.md](../PLAYING.md) for the shared timer, extra waves and one-time bond effects.
