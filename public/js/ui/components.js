@@ -249,9 +249,14 @@ export function bondFrame({ active = false, disabled = false, members = 0, minCo
   return { key: `bondBoardIcon/${key}`, raw: key, n, lit, progress, filled, full: lit || (progress && filled === n) };
 }
 
-// 2026-11-30 实测 hk2 素材：进度 sprite 是 55×55 环画布左上角锚定的裁剪块（宽×高，单位=px），
-// 不是整环；按 contain 居中会把半环缩到盘心盖住图标。渲染时灰底整环 + 裁剪块按原尺寸左上放置。
-const BOND_CROP = { '2_1': [27, 55], '3_1': [27, 40], '3_2': [51, 55], '4_1': [27, 27], '4_2': [27, 55], '4_3': [55, 55] };
+// The CN asset pack's six partial overlays share the top-left origin of a 55x55 ring.
+// Match their native dimensions so that packs containing complete board sprites still draw as supplied.
+// Fork keeps disc-relative frame sizing (1.186×disc / rim-top 2/55); upstream crop probe aligns trimmed arcs.
+const CROPPED_BOND_ARCS = {
+  'bondBoardIcon/2_1': [27, 55],
+  'bondBoardIcon/3_1': [27, 40], 'bondBoardIcon/3_2': [51, 55],
+  'bondBoardIcon/4_1': [27, 27], 'bondBoardIcon/4_2': [27, 55], 'bondBoardIcon/4_3': [55, 55],
+};
 
 /**
  * Bond disc: round glyph disc in the official ring (full once active, member progress before it: bondFrame), stack
@@ -276,23 +281,34 @@ export function BondDisc({
   // Remember which URL failed (a per-URL flag can't race a reset effect).
   const [badSrc, setBadSrc] = useState(null);
   const imgOk = !!icon && badSrc !== icon;
-  const { key, raw, n, lit, progress, filled, full } = bondFrame({ active, disabled, members, minCount, phased, split });
+  const { key, lit, progress, filled, full } = bondFrame({ active, disabled, members, minCount, phased, split });
   const [badFrame, setBadFrame] = useState(null);
+  const [croppedFrame, setCroppedFrame] = useState(null);
   const frameUrl = uiUrl(data.get('assets'), key);
   const frame = badFrame === frameUrl ? null : frameUrl;
-  const baseUrl = uiUrl(data.get('assets'), `bondBoardIcon/${n}_${n}`);
-  const crop = BOND_CROP[raw] || [55, 55];
+  const arc = progress && !full ? CROPPED_BOND_ARCS[key] : null;
+  const cropped = arc && frame && croppedFrame === frame;
+  // The probe's size, from `load` or — for a picture already in the cache — from the ref: older WebKit can fire `load`
+  // before the listener is attached (src is set first), so `complete` is checked when the node mounts (DESIGN §37.492).
+  // Setting the same frame again is a no-op, so the ref called on each render does not loop.
+  const measureArc = (img) => setCroppedFrame(img.naturalWidth === arc[0] && img.naturalHeight === arc[1] ? frame : null);
   // one sprite draws the ring and, enlarged (bond.css .bond__core::before), the centre plate: 1_1's centre is lit
   // 环外缘实测 .4636×frame；frame=1.186×disc 时环外缘≈1.10×盘半径，贴紧盘缘（用户 2026-11-30）
-  const frameStyle = `--bond-frame: ${frame ? `url("${frame}")` : 'none'}; --bond-ring-base: ${baseUrl ? `url("${baseUrl}")` : 'none'}; --bond-frame-size: calc(var(--disc) * 1.186); --bond-rim-top: ${2 / 55}; --bond-crop-w: ${crop[0]}; --bond-crop-h: ${crop[1]}`;
+  let frameStyle = `--bond-frame: ${frame ? `url("${frame}")` : 'none'}; --bond-frame-size: calc(var(--disc) * 1.186); --bond-rim-top: ${2 / 55}`;
+  if (cropped) {
+    const track = uiUrl(data.get('assets'), 'bondBoardIcon/1_0');
+    frameStyle += `; --bond-arc-size: ${100 * arc[0] / 65}% ${100 * arc[1] / 65}%; --bond-track: ${track ? `url("${track}")` : 'none'}`;
+  }
   const stack = layers ?? count;
   const glyph = (name || '?').trim().charAt(0) || '?';
   const Tag = onClick ? 'button' : 'div';
   return html`<${Tag} type=${onClick ? 'button' : undefined}
-      class=${cx('bond', 'is-sprite', !frame && 'is-frame-missing', full && 'is-full', progress && 'is-progress', progress && !filled && 'is-empty-progress', `bond--${size}`, active && 'is-active', disabled && 'is-disabled', layersDisabled && 'is-frozen', onClick && 'is-clickable', cls)}
+      class=${cx('bond', 'is-sprite', !frame && 'is-frame-missing', cropped && 'has-cropped-arc', full && 'is-full', progress && !filled && 'is-empty-progress', `bond--${size}`, active && 'is-active', disabled && 'is-disabled', layersDisabled && 'is-frozen', onClick && 'is-clickable', cls)}
       style=${frameStyle} onClick=${onClick} title=${title || name} data-tier=${lit && tier > 0 ? tier : undefined}>
     <span class="bond__disc">
-      ${frame ? html`<img src=${frame} alt="" hidden onError=${() => setBadFrame(frame)} />` : null}
+      ${frame ? html`<img key=${frame} src=${frame} alt="" hidden onError=${() => setBadFrame(frame)}
+        ref=${arc ? (img) => { if (img && img.complete && img.naturalWidth) measureArc(img); } : undefined}
+        onLoad=${arc ? ({ currentTarget: img }) => measureArc(img) : undefined} />` : null}
       <span class="bond__core">
         ${imgOk
           ? html`<img class="bond__icon" src=${icon} alt="" draggable=${false} onError=${() => setBadSrc(icon)} />`
