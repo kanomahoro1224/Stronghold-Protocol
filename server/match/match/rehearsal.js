@@ -235,6 +235,11 @@ export class MatchRehearsal {
     if (task.timer) { this.cancel(task.timer); task.timer = null; }
     // a pool task is cancelled at the pool (its thread is told to stop stepping), a delegated one on its host
     if (task.kind === 'pool') {
+      // The shared pool only counts rooms with outstanding rehearsals. A pinned lane belongs to the whole room /
+      // match lifetime and is released by the lobby, so settling this prep must not reassign its later work.
+      if (!this.simPool?.lanes && ![...this._rehearsalTasks.values()].some(other => other.kind === 'pool')) {
+        this.simPool?.release?.(this.roomCode);
+      }
       if (cancel && task.cancel) { try { task.cancel(); } catch { /* the pool already settled it */ } task.cancel = null; }
       return;
     }

@@ -215,10 +215,13 @@ test('three consecutive failures disable only that seat and log once; success re
 
 test('phase deadline bounds the adapter and late replies cannot mutate another phase', t => {
   const h = prep(t), { m } = h, ps = m.order[0];
+  const turn = ps._botPrep;
   m.externalAI.close();
   m.deadline = m.sched.now() + 1000;
   m.scheduleBotPrep(ps);
+  assert.equal(ps._botPrep.started, turn.started, 'a tighter phase does not renew the seat budget');
   assert.ok(h.run(() => !!pending(m)));
+  assert.equal(m.round, turn.round, 'the rescheduled request belongs to this prep');
   const job = pending(m);
   assert.ok(job.deadline <= m.deadline);
   m.endPrep();

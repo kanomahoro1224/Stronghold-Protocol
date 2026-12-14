@@ -54,16 +54,36 @@ test('planning, a repeated schedule and a slow cleanup share the same 30 seconds
 });
 
 test('autoplay on a human-owned seat does not add the AI preparation limit', t => {
-  const { h } = opening(t, { bots: 0, fake: true });
+  let finish = false, cleanup = 0;
+  const strategy = { id: 'slow-human', *prepBegin() {
+    while (!finish) yield; // loop-cap: the test releases the planner after observing the 30 s boundary
+  }, *prepEnd() { cleanup++; yield; } };
+  const { h } = opening(t, { bots: 0, fake: true, botSliceMs: 1e-9, botStrategy: strategy });
+  h.sched.setWork = fn => h.sched.setTimeout(fn, 1000);
   const human = h.ps('p_0');
   human.autoplay = true;
   h.m.scheduleBotPrep(human);
   h.sched.advance(30_000);
   assert.equal(human.ready, false);
   assert.equal(h.m.phase, 'PREP');
-  assert.ok(human.setReady(true).ok);
+  finish = true;
+  assert.ok(h.run(() => human.ready), 'autoplay finishes and confirms Ready when its planner completes');
+  assert.equal(cleanup, 1, 'the unbudgeted human seat runs its cleanup generator');
   assert.ok(h.run(() => h.m.phase !== 'PREP'));
 });
+
+for (const mode of ['solo', 'coop']) {
+  test(`${mode} autoplay finishes its normal prep and enters battle without a phase deadline`, t => {
+    const h = makeMatch({ mode, bots: mode === 'coop' ? 1 : 0, seed: 1, fake: true });
+    t.after(() => h.m.dispose());
+    h.autoHumans().start();
+    assert.ok(h.run(() => h.m.phase === 'PREP'));
+    assert.equal(h.m.deadline, 0);
+    assert.ok(h.run(() => h.m.phase === 'COMBAT'), 'all seats readied and started combat');
+    assert.ok(h.ps('p_0').board.size > 0, 'normal autoplay still deploys its layout');
+    assert.deepEqual(h.logs.error, []);
+  });
+}
 
 test('a host takeover runs local slices with the remaining seat time and keeps the best finished layout', t => {
   const { h, bots, lines } = opening(t, { hostId: 'p_0', botRehearsalDelegate: true, botRehearsalDelegateMs: 27_000 });

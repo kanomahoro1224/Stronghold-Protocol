@@ -68,6 +68,12 @@ with `opts.soloUnlimited`, DESIGN §35.23.10). While it is off, INFO_CHECK, the 
 their clocks (preparation 300 s, 机变 150 s; the other two use the co-op lengths, because they read `soloUntimed`). A
 co-op match with one human stays untimed. A second-season solo stays untimed.
 
+AI teammates share a 30-second budget from PREP entry, including action delay, planning, queueing and rehearsal;
+the final 500 ms is reserved for applying a completed plan (or the deployed default), cleanup and Ready. Human
+autoplay and explicitly manual external-AI seats keep their existing phase timing. Both budgeted and unbudgeted
+automatic seats run the cleanup generator and confirm Ready after planning finishes, including in an untimed PREP
+([§37.517](../history/0.4.0.md#37517-ai-队友准备预算与预演接管)).
+
 P1b plugin modes inherit an official mode and may override economy and other global configuration field by field in `GameData` (DESIGN §32.5). Original modes retain the same values and behavior; room mode selection belongs to P1c.
 
 ### 6.2 Player state (PlayerState.js) — authoritative per player

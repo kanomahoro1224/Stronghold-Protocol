@@ -141,6 +141,27 @@ test('room-pinned rehearsal submission resolves its lane before submitting', () 
   h.m.dispose();
 });
 
+for (const pinned of [false, true]) {
+  test(`${pinned ? 'pinned lane' : 'shared pool'} bookkeeping after the last rehearsal settles or is cancelled`, () => {
+    const h = play();
+    const pool = stubPool(h, () => ({ bestIndex: 0 }), { delayMs: null });
+    const released = [];
+    pool.assign = () => pool;
+    pool.release = key => released.push(key);
+    pool.lanes = pinned ? [{}] : null;
+    h.m.simPool = pool;
+    assert.ok(h.run(() => h.m._rehearsalTasks.size >= 2));
+    const tasks = [...h.m._rehearsalTasks.values()];
+    // Finishing one seat must not forget another seat's outstanding rehearsal.
+    h.m._dropRehearsalTask(tasks[0]);
+    assert.deepEqual(released, []);
+    h.m.dispose();
+    assert.equal(h.m._rehearsalTasks.size, 0);
+    assert.deepEqual(released, pinned ? [] : [h.m.roomCode],
+      'only shared-pool bookkeeping ends here; a pinned lane remains owned by the lobby');
+  });
+}
+
 test('a prep that ends while the pool is still working cancels the task and applies nothing of it', () => {
   const h = play();
   const pool = stubPool(h, () => ({ bestIndex: 0 }), { delayMs: null }); // never answers

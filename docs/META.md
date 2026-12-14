@@ -548,6 +548,8 @@ takeover, including the stagger before its work starts. The final 500 ms is rese
 legal layout, resolving blockers and confirming Ready. A timed-out worker keeps its latest completed candidate (or
 the already placed default layout) and does not start another full local rehearsal. Human-owned seats keep their
 existing phase timing, including when autoplay is enabled; an explicitly manual external-AI seat also keeps its wait.
+An unbudgeted autoplay seat still runs the cleanup generator and confirms Ready as soon as its planning finishes;
+the absence of an AI-seat deadline must not skip cleanup or leave an untimed PREP waiting forever.
 The server checks each final Ready result, logs blockers and confirms the seat transition after bounded cleanup.
 
 The interface a later local or external compute can plug into — this version makes no external network call — is:

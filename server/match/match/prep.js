@@ -59,7 +59,12 @@ export class MatchPrep {
 
   scheduleBotPrep(ps, i = 0, started) {
     if (!ps.botControlled || ps.ready) return;
-    if (ps._botPrep?.active()) return;
+    if (ps._botPrep?.active()) {
+      // Repeated kicks share one turn. A shortened phase must refresh the adapter's deadline without renewing
+      // the seat's 30 s budget, including when an untimed prep becomes timed.
+      if (!(this.deadline > 0 && this.deadline < ps._botPrep.phaseDeadline)) return;
+      started = ps._botPrep.started;
+    }
     ps._botPrep?.cancel();
     ps._botPrep = new BotPrepTurn(this, ps, started);
     ps._botPrep.start(i);

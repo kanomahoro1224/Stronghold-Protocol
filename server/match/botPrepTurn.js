@@ -24,6 +24,7 @@ export class BotPrepTurn {
     this.budgeted = !!ps.isBot && !this.manual;
     this.started = started ?? this.now();
     this.prepStartedAt = m._prepStartedAt ?? this.started;
+    this.phaseDeadline = m.deadline || Infinity;
     this.control = testSlice(m);
     this.candidates = 0;
     this.queueMs = 0;
@@ -128,14 +129,16 @@ export class BotPrepTurn {
       try {
         gen ??= makeIterator();
         do {
-          if (ending && this.budgeted) {
-            if (this.remaining() <= 0) { this.ready(); return; }
+          // Cleanup runs for both AI teammates and human autoplay. canPlan() deliberately rejects an ending turn.
+          if (ending) {
+            if (this.budgeted && this.remaining() <= 0) { this.ready(); return; }
           } else if (!this.canPlan()) return;
           r = gen.next();
           if (typeof r?.done !== 'boolean') throw new TypeError('Bot prep hooks must return a synchronous iterator');
           this.control?.note(1);
+          // loop-cap: generator, slice and seat deadline
         } while (!r.done && !(this.control ? this.control.wall(performance.now() - start, this.m.botSliceMs)
-          : performance.now() - start >= this.m.botSliceMs)); // loop-cap: generator, slice and seat deadline
+          : performance.now() - start >= this.m.botSliceMs));
       } catch (err) {
         this.m.reportError(`bot ${this.ps.playerId}`, err);
         then(null);
