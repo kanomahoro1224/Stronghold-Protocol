@@ -808,8 +808,9 @@ describe('keyboard & settings', () => {
     assert.deepEqual(sanitizeSettings(null), { ...DEFAULT_SETTINGS });
     assert.deepEqual(sanitizeSettings({ bgm: 3, sfx: -1, voice: 2, muted: 'yes', damageNumbers: false, quality: 'ultra' }),
       // 本分支的默认值带着 deployZoom / preload / fpsLimit / uiTheme('default') 等自有字段，直接以 DEFAULT_SETTINGS 为基准
-      { ...DEFAULT_SETTINGS, bgm: 1, sfx: 0, voice: 1, damageNumbers: false },
+      { ...DEFAULT_SETTINGS, bgm: 1, sfx: 0, voice: 1, autoSaveReplay: true, damageNumbers: false },
       'a saved profile without `keys` (before 0.2.0) gets the default key map (test/ui/feedback5-hotkeys.test.js)');
+    assert.equal(sanitizeSettings({ autoSaveReplay: false }).autoSaveReplay, false);
     // 经典界面 (§37.398): off by default (the official look); only `true` brings the earlier remake screens back
     assert.equal(DEFAULT_SETTINGS.classicUi, false);
     assert.equal(sanitizeSettings({ bgm: 0.5 }).classicUi, false, 'a profile saved before the switch keeps the official look');

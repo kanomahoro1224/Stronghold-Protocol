@@ -101,3 +101,40 @@ bonds, fields and DIY sections remain unchanged; stand-ins change only in `coop2
 The full default covenant corpus (`act2autochess`, 291 scenarios) also matches unchanged. Actual-data
 regressions for all four covenant versions retain prep gains, permanent/temporary battle gains, settlement,
 pending views, helper totals and bot acquisition estimates.
+
+## Sync upstream `8772b8fc7` (2026-12-14)
+
+Parents: fork `b1faa16354260bd11049e29804f66af8121527be`, upstream
+`8772b8fc778f38d7cbeb5e588c0f8bd5d81d22d4`; merge base `ada7ab812f4d61b016d5d102d694dd9c6eb66a5e`.
+The seven conflicted JSON files were compared against all three commits, then checked with the merged simulation.
+The first full comparison reproduced all 291 default scenarios, but found 7 stale scenarios in V3_1 and 12 in V3_1_1.
+Those 19 scenarios were recomputed with `tools/golden.mjs --update --only ...`; no file was replaced from either parent.
+
+The complete changes relative to the fork parent are listed below (15 upper-half and 27 lower-half scenarios).
+The default row describes retained differences against upstream, not changes from the fork parent.
+The other scenarios retain their computed results.
+
+| Version | Family | Moved scenarios | Rule |
+| --- | --- | --- | --- |
+| Default (retained) | matches | `coop2-HARD-4`, `coop3-ABYSS-5` | Fork's eliminated-player lineup snapshots; unchanged from the fork parent. |
+| V3_1 | bonds | `bond-preciShip-high` | Precision includes melee operators deployable on ranged tiles (#1093). |
+| V3_1 | diy | `diy-045` | Tumor attack-speed multiplier and immediate unblock cleanup (#1092). |
+| V3_1 | fields | `boss-boss_12-pair`, `boss-boss_12-solo` | Cocoon evasion triggers once below each HP threshold (#1094). |
+| V3_1 | matches | `solo-FUNNY-2`, `coop2-NORMAL-5-coverage-diy` | Cocoon evasion / Precision (#1094 / #1093). |
+| V3_1 | roster | `roster-002`, `roster-004`, `roster-006`, `roster-008`, `roster-034`, `roster-048`, `roster-058` | Tumor (#1092). |
+| V3_1 | standins | `standin-10`, `standin-11` | Tumor (#1092). |
+| V3_1_1 | bonds | `bond-preciShip-high` | Precision (#1093). |
+| V3_1_1 | diy | `diy-022`, `diy-034`, `diy-039`, `diy-046` | Tumor / measured co-op ABYSS round effects (#1092 / #1091). |
+| V3_1_1 | fields | `boss-boss_12-pair`, `boss-boss_12-solo` | Cocoon evasion (#1094). |
+| V3_1_1 | matches | `solo-FUNNY-1`, `solo-FUNNY-2`, `coop3-ABYSS-5`, `coop4-ABYSS-7`, `coop2-ABYSS-10-boosted`, `coop2-NORMAL-14-standins` | Tumor, Cocoon evasion and measured co-op ABYSS round effects (#1091–#1094). |
+| V3_1_1 | roster | `roster-001`, `roster-005`, `roster-007`, `roster-010`, `roster-016`, `roster-022`, `roster-027`, `roster-034`, `roster-051`, `roster-052`, `roster-055`, `roster-058` | Tumor / measured co-op ABYSS round effects (#1092 / #1091). |
+| V3_1_1 | standins | `standin-10`, `standin-11` | Tumor (#1092). |
+
+The regenerated roster and fields results equal upstream scenario by scenario. The remaining match differences are
+the fork's eliminated-player lineup snapshots (default: `coop2-HARD-4`, `coop3-ABYSS-5`; V3_1: `coop2-HARD-4`,
+`coop3-ABYSS-5`, `coop4-ABYSS-7`; V3_1_1: `coop2-HARD-4`) and the existing fork result in V3_1
+`coop2-NORMAL-14-standins` (unchanged from the fork parent, reproduced with the merged code). They are retained and
+checked by simulation; the default `matches.json` requires no change.
+
+Verification on Node 24.22.3: all six full corpora matched without `--fast` — default 291, act1autochess 220,
+act1autochess V1_1 218, act2autochess V2_1 269, act3autochess V3_1 256, and act3autochess V3_1_1 258 scenarios.
