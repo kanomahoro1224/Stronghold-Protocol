@@ -208,7 +208,9 @@ export class MatchWorkerPool {
     if (message.type === 'load') { lane.load = message.load; lane.loadAt = Date.now(); return; }
     const current = lane.matches.get(message.key);
     const match = current?.instanceId === message.instanceId ? current : null;
-    if (message.type === 'send') {
+    if (message.type === 'botPrepLog') {
+      if (match && (message.level === 'info' || message.level === 'warn')) this.log?.[message.level]?.(message.line);
+    } else if (message.type === 'send') {
       if (match?.hooks.send) {
         const msg = typeof message.kind === 'string' && typeof message.encoded === 'string'
           ? attachWorkerState(encodedMessage(message.kind, message.encoded), message.encoded, message.state, match.stateOwner) : message.msg;

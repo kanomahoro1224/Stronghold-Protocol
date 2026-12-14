@@ -122,6 +122,25 @@ test('a prep rehearsal is submitted to the pool and its pick reaches the board',
   h.m.dispose();
 });
 
+test('room-pinned rehearsal submission resolves its lane before submitting', () => {
+  const h = play();
+  const calls = [];
+  const lane = { submit(type, payload, options) {
+    calls.push(['submit', type, payload, options]);
+    return { promise: { then() {} }, cancel() {} };
+  } };
+  h.m.simPool = {
+    assign(key) { calls.push(['assign', key]); return lane; },
+  };
+  assert.ok(h.run(() => calls.filter(([kind]) => kind === 'submit').length >= 2, { maxSteps: 4e6 }), 'multiple AI rehearsals reached the lane');
+  assert.deepEqual(calls.filter(([kind]) => kind === 'assign').map(([, key]) => key), [h.m.roomCode, h.m.roomCode],
+    'each AI rehearsal resolves the room-pinned lane before submitting');
+  const submits = calls.filter(([kind]) => kind === 'submit');
+  assert.equal(submits[0][1], 'rehearsal');
+  assert.equal(submits[0][3].onProgress instanceof Function, true);
+  h.m.dispose();
+});
+
 test('a prep that ends while the pool is still working cancels the task and applies nothing of it', () => {
   const h = play();
   const pool = stubPool(h, () => ({ bestIndex: 0 }), { delayMs: null }); // never answers

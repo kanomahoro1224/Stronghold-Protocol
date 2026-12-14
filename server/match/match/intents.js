@@ -97,7 +97,7 @@ export class MatchIntents {
   setAutoplay(ps, on) {
     if (ps.autoplay === on) return OK;
     ps.autoplay = on;
-    if (!on) { ps._botWorker?.cancel(); ps._botWorker = null; }
+    if (!on) ps._botPrep?.cancel();
     this.markPublic();
     if (on) this.kickBot(ps);
     return OK;

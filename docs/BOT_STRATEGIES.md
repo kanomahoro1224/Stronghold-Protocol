@@ -62,6 +62,12 @@ Prep hooks are generators: yield between complete, valid actions so the schedule
 can enforce its existing time slices. They are not async hooks. Return a rehearsal job from `prepBegin` only when
 it follows the existing job protocol; use the legacy implementation when retaining its layout rehearsal.
 
+An AI teammate has one 30-second wall-clock budget from PREP entry across its start delay, planning, queueing, local or
+delegated rehearsal and takeover. The final 500 ms is kept for applying the best completed legal plan, resolving
+readiness blockers and confirming Ready. Worker timeouts keep the latest completed candidate (or the default layout)
+without launching a second full rehearsal. Human-owned seats retain their existing phase timing, including autoplay;
+manual external-AI seats retain their configured wait.
+
 ```js
 import { defineBotStrategy, LEGACY_BOT } from '../botStrategyContract.js';
 

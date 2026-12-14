@@ -2129,6 +2129,7 @@ export function* createRehearsalSteps(m, ps, chosen, plans, { delegate = false, 
   const cap = boss ? faRehearsalTicks(m) : null;
   const cands = distinct.slice(0, Math.min(maxCandidates, candidateLimit));
   const byUid = new Map(chosen.map((p) => [p.uid, p]));
+  if (ps._botPrep) ps._botPrep.candidates = cands.length;
   const inputs = [];
   const battles = [];
   // branch: the candidates shipped to the process-wide worker pool as JSON options (workerPayload below) instead of
@@ -2146,7 +2147,7 @@ export function* createRehearsalSteps(m, ps, chosen, plans, { delegate = false, 
       // The default path builds now, in this generator step, as 0.3.0 did. Delegation builds nothing: the host
       // simulates the specs, and a takeover builds these same inputs later. The branch's worker pool takes the inputs
       // as JSON (options) and builds them on its thread.
-      if (m.workerPool && !delegate) options.push(structuredClone({ ...opts, content: m.battleContent }));
+      if (m.workerPool && !remote) options.push(structuredClone({ ...opts, content: m.battleContent }));
       else if (!remote && !limits) battles.push(m.newBattle(opts, { preview: true }));
     } catch {
       // A failed estimate cannot affect the match's error log or displace its default plan.
@@ -2170,14 +2171,14 @@ export function* createRehearsalSteps(m, ps, chosen, plans, { delegate = false, 
   // branch: the process-wide worker pool (server/workers) takes the same candidates as JSON; the local run below stays
   // the fallback when the pool refuses or the match has none (MatchPrep.scheduleBotPrep reads job.workerPayload).
   const job = createRehearsalJob(m, ps, chosen, cands, inputs, m.workerPool || remote || limits ? null : battles, cap, limits);
-  if (m.workerPool && !delegate) job.workerPayload = { options, playerId: ps.playerId, cap: job.cap };
+  if (m.workerPool && !remote) job.workerPayload = { options, playerId: ps.playerId, cap: job.cap };
   return job;
 }
 
 /** The same scoring / early-exit algorithm in production workers and the local deterministic runner. */
 const countedLeaks = (b, id) => (b.result()?.perPlayer?.[id]?.leaked || []).filter(x => x.counted !== false).length;
 
-export function createWorkerRehearsalJob(battles, chosen, cands, playerId, cap, log) {
+export function createWorkerRehearsalJob(battles, chosen, cands, playerId, cap, log, onBest = null) {
   let i = 0;
   let t = 0;
   let bestScore = -Infinity;
@@ -2213,7 +2214,7 @@ export function createWorkerRehearsalJob(battles, chosen, cands, playerId, cap, 
             if (pp) {
               const leaks = (pp.leaked || []).filter((l) => l && l.counted !== false).length;
               const score = -leaks * 1000 + (pp.killed || 0) - i * 0.01;
-              if (score > bestScore) { bestScore = score; bestLeaks = leaks; job.best = cands[i]; }
+              if (score > bestScore) { bestScore = score; bestLeaks = leaks; job.best = cands[i]; onBest?.(i); }
             }
           }
         } catch (e) {
@@ -4861,7 +4862,7 @@ const LEGACY_PREP_ACTIONS = Object.freeze({
   equipItems: (m, ps) => { equipItems(m, ps); if (ps.command) botUseCommand(m, ps, true); },
   applyPlanSteps, resolveTemp, freeHandSlot, rememberOwned,
   hasHandRoom: (ps) => freeSlot(ps.hand) >= 0,
-  ready: (ps) => tryDo(() => ps.setReady(true)),
+  ready: (ps) => ps.finishBotReady(),
 });
 
 /** Reuse prep scheduling with explicit operation overrides; definitions hold no per-seat state. */

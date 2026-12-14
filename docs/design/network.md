@@ -375,11 +375,13 @@ A gameplay-plugin room (`requireCs`) does not delegate. Those matches run in a c
 only the official data pack and must not run the room's scripts. The server rehearses them on that content. A spec
 that still names a `cs` is answered `error: true` and is not simulated in the page worker.
 
-If there is no connected human host, the server runs the rehearsal. A host change, disconnect, error, invalid or
-out-of-range index, or answer timeout (`botRehearsalDelegateMs`, default 3 s) also returns the work to the server,
-using the same candidates. The old browser task is cancelled and late, repeated or forged answers are ignored
-(an answer after the match ended is `ok` and changes nothing). If prep ends first, the task is cancelled and the
-default layout stays. Actual battles, round timing and prep deadlines are unchanged.
+If there is no connected human host, the server runs the rehearsal. The worker sends progress after startup and after
+each fully scored candidate, so the match can retain the latest completed choice. A host change, disconnect, error,
+invalid or out-of-range index, or answer timeout (`botRehearsalDelegateMs`, default 3 s) hands work back to the server
+within the AI seat's shared 30-second preparation budget. If a candidate already completed, it is applied without a
+second simulation. The old browser task is cancelled and late, repeated or forged answers are ignored (an answer after
+the match ended is `ok` and changes nothing). If prep ends first, the task is cancelled and the default layout stays.
+Human-owned seats keep their existing phase timing. Actual battles and round timing are unchanged.
 
 **Plug-in point.** The task, the index answer, the timeout and the server fallback are the interface a later local
 or external compute can implement (including the existing sandboxed sim worker). This version adds no external
@@ -510,7 +512,9 @@ the queued timestamp, including a rate later in that batch, without borrowing a 
 window is [ASSUMED]; damage, attack timing and targeting are unchanged.
 
 Server rehearsal offload (§35.86) is opt-in via SP_WORKERS; plugin and historical-version match hosts retain their own
-data and execution. No socket or authoritative combat operation moves to this pool.
+data and execution. A room-pinned pool resolves its worker lane by room code before task submission; AI tasks in that
+room reuse the lane until the lobby releases it with the room or match context. No socket or authoritative combat
+operation moves to this pool.
 
 Public-state deltas (#772, §35.89): hello.delta opts a socket into m.state for m.public only. Unnegotiated clients
 keep full messages; private views retain their current encoding. Commit a baseline only after a successful reliable

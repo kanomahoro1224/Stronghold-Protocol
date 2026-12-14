@@ -31,6 +31,12 @@ function prepJobs(h, r = 1) {
   return m.order.map(ps => jobOf(m, ps, 'prep'));
 }
 
+// The adapter shares the seat's PREP clock. The last half second belongs to applying the layout and Ready.
+function prepWindow(m) {
+  const start = m.deadline - m.scaled(m.gd.prepTime(m.round) * 1000);
+  return Math.min(m.deadline, start + 29_500);
+}
+
 test('§37.72 plan reserve: the per-round table, the Final Assault and Hidden Core preps, turns, overrides, a delegated rehearsal', t => {
   const { m } = coop(t), ps = m.order[0];
   const at = (round, kind = 'prep', config = m.externalAI.config) => { m.round = round; return planReserveMs(m, ps, kind, config); };
@@ -68,13 +74,15 @@ test('§37.72 plan budgets over a whole co-op match: each prep keeps its round\'
   const request = ai.request.bind(ai);
   ai.request = job => {
     const key = `${job.kind} R${m.round}`;
-    kept.set(key, [...new Set([...(kept.get(key) || []), m.deadline - job.deadline])]);
+    if (job.kind === 'prep') {
+      const left = prepWindow(m) - m.sched.now();
+      assert.equal(job.deadline, prepWindow(m) - Math.min(left / 2, planReserveMs(m, job.ps, 'prep', ai.config)));
+    } else kept.set(key, [...new Set([...(kept.get(key) || []), m.deadline - job.deadline])]);
     request(job);
   };
   h.start();
   assert.ok(h.run(() => m.round === m.gd.bossRound && m.phase === 'PREP' && m.order.every(ps => jobOf(m, ps, 'prep'))));
   const want = { 'band R0': [1000], 'card R3': [1000], 'card R9': [1000], 'card R11': [1000] };
-  for (let r = 1; r <= 14; r++) want[`prep R${r}`] = [r <= 5 ? 5000 : r <= 8 ? 9000 : r <= 13 ? 12000 : 36000];
   assert.deepEqual(Object.fromEntries([...kept].sort()), Object.fromEntries(Object.entries(want).sort()));
   // R1–R13: every request went late (no replies) and the next prep superseded it; no seat counted a failure
   assert.deepEqual([ai.metrics.late, ai.metrics.superseded, ai.late.size], [4 * 13, 4 * 13, 0]);
@@ -85,9 +93,9 @@ test('§37.72 plan budgets over a whole co-op match: each prep keeps its round\'
 test('§37.72 unchanged elsewhere: direct seats keep half, a short window keeps half, manual seats the whole turn, untimed solo timeoutMs', t => {
   const made = job => job.deadline - job.budget; // the decision's start
   for (const [externalAI, opts, check] of [
-    [{ mode: 'direct' }, {}, (job, m) => assert.equal(job.budget, (m.deadline - made(job)) / 2, 'direct mode: half')],
-    [{}, { timerScale: 0.01 }, (job, m) => assert.equal(job.budget, (m.deadline - made(job)) / 2, 'the reserve never exceeds half')],
-    [{ reserveMs: 20000 }, {}, (job, m) => assert.equal(m.deadline - job.deadline, 20000, 'reserveMs')],
+    [{ mode: 'direct' }, {}, (job, m) => assert.equal(job.budget, (prepWindow(m) - made(job)) / 2, 'direct mode: half')],
+    [{}, { timerScale: 0.01 }, (job, m) => assert.equal(job.budget, (prepWindow(m) - made(job)) / 2, 'the reserve never exceeds half')],
+    [{ reserveMs: 20000 }, {}, (job, m) => assert.equal(prepWindow(m) - job.deadline, Math.min(20000, (prepWindow(m) - made(job)) / 2), 'reserveMs')],
   ]) {
     const h = coop(t, { externalAI, ...opts });
     h.start();
@@ -111,11 +119,11 @@ test('§37.72 deadline boundary: a reply 1 ms before it is the plan, one at it i
   const h = coop(t), { m } = h, ai = m.externalAI;
   h.start();
   assert.ok(h.run(() => m.phase === 'PREP' && m.round === 1));
-  const prepEnd = m.deadline, deadline = prepEnd - 5000, [a, b] = m.order;
+  const prepEnd = m.deadline, deadline = prepWindow(m) - 5000, [a, b] = m.order;
   // queued before any decision timer exists, so at the deadline it runs ahead of them: the reply came, the timer had not run
   h.sched.setTimeout(() => answer(m, jobOf(m, b, 'prep'), marker(1)), deadline - m.sched.now());
   const all = prepJobs(h);
-  assert.ok(all.every(j => j.deadline === deadline), 'every seat\'s budget ends at prep end − 5 s, whatever its stagger');
+  assert.ok(all.every(j => j.deadline === deadline), 'every seat\'s decision ends at the seat cutoff − 5 s, whatever its stagger');
   h.sched.advance(deadline - 1 - m.sched.now());
   const plan = { economy: { reserve: 2, saveForInterest: true } };
   answer(m, all[0], plan);
@@ -186,7 +194,7 @@ test('§37.72 journal replay: in-time, late-steered, late-carried and superseded
   const h = coop(t, { test: true, botSliceMs: 0.001, externalAI: { reserveMs: 7000 }, log: journal(entries) }), { m } = h, ai = m.externalAI;
   h.start();
   assert.ok(h.run(() => m.phase === 'PREP' && m.round === 1));
-  const deadline = m.deadline - 7000, b = m.order[1];
+  const deadline = prepWindow(m) - 7000, b = m.order[1];
   // seat 1 answers at its deadline before the timer ran (late, steers), seat 0 1 ms before it (in time), seat 2 after
   // the prep (carried); seat 3 never answers (superseded by its round-2 request)
   h.sched.setTimeout(() => answer(m, jobOf(m, b, 'prep'), marker(1)), deadline - m.sched.now());

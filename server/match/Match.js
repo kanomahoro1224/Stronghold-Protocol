@@ -327,6 +327,7 @@ export class Match {
     this.modeId = opts.modeId || modeIdFor(this.mode, opts.difficulty);
     this.seed = (Number(opts.seed) >>> 0) || 1;
     this.log = opts.log || noopLog;
+    this.logBotPrep = opts.logBotPrep || ((level, line) => this.log[level]?.(line));
     this.sendFn = opts.send;
     this.broadcastFn = opts.broadcast;
     this.onEndFn = opts.onEnd;

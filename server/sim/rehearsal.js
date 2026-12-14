@@ -124,9 +124,9 @@ export class RehearsalRun {
    *   never scored, never picked
    * @param {string} playerId whose leaks and kills the candidates are compared by
    * @param {number} cap ticks per candidate ({@link rehearsalCap})
-   * @param {{ onError?: (e: Error, index: number) => void, stage?: number, tickBudget?: number }} [opts] a factory that throws is reported and skipped
+   * @param {{ onError?: (e: Error, index: number) => void, onBest?: (index: number) => void, stage?: number, tickBudget?: number }} [opts] a factory that throws is reported and skipped
    */
-  constructor(candidates, playerId, cap, { onError = null, stage = 0, tickBudget = 0 } = {}) {
+  constructor(candidates, playerId, cap, { onError = null, onBest = null, stage = 0, tickBudget = 0 } = {}) {
     this.candidates = candidates;
     this.cap = cap;
     if (!Number.isInteger(stage) || stage < 0 || stage > 8
@@ -139,6 +139,7 @@ export class RehearsalRun {
     this.stopReason = null;
     this.score = new RehearsalScore(playerId);
     this.onError = onError;
+    this.onBest = onBest;
     this.index = 0;
     this.ticks = 0;
     /** The battle of the candidate being stepped (a factory is called once; a slice that stops mid-candidate resumes it). */
@@ -197,7 +198,9 @@ export class RehearsalRun {
             if (!complete) battle.forceEnd('timeout');
             // Adaptive candidates interrupted by a cap cannot displace a completed result.
             const result = complete ? battle.result() : null;
-            if (!this.stage || (complete && !result?.errors)) this.score.note(battle, this.index);
+            if ((!this.stage || (complete && !result?.errors)) && this.score.note(battle, this.index)) {
+              this.onBest?.(this.index);
+            }
             if (complete) {
               this.completed++;
               if (result?.reason === 'cleared' && !result.synthetic && !result.errors
