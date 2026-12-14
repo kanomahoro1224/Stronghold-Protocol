@@ -4,8 +4,7 @@
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
 import { PHASE } from '../../../shared/constants.js';
-import { testSlice } from '../testTrace.js';
-import { DELAYS } from './common.js';
+import { BotPrepTurn, prepNow } from '../botPrepTurn.js';
 import { beginCommandPrep } from '../bandCommands.js';
 import { beginPractice } from './practice.js';
 
@@ -30,6 +29,7 @@ export const BOT_PREP_RESERVE_MS = Object.freeze({
 export class MatchPrep {
   enterPrep() {
     this.phase = PHASE.PREP;
+    this._prepStartedAt = prepNow(this);
     this.sp = null;
     const alive = this.alivePlayers();
     for (const ps of alive) {
@@ -52,140 +52,22 @@ export class MatchPrep {
     const secs = this.soloUntimed ? null : this.gd.prepTime(this.round);
     this.setDeadline(secs, () => this.prepDeadline());
     let i = 0;
-    for (const ps of alive) if (ps.botControlled) this.scheduleBotPrep(ps, i++);
+    for (const ps of alive) if (ps.botControlled) this.scheduleBotPrep(ps, i++, this._prepStartedAt);
     this.markPublic();
     this.maybeEndPrep();
   }
 
-  /**
-   * The bot plays a prep in three stages, every one in slices of ≤ botSliceMs wall-clock ms (one scheduler callback
-   * each, so other rooms' battles and every player's requests keep flowing): economy + the default layout
-   * (bot.js botPrepBeginSteps — shop decisions and layout planning, 50–120 ms late in a 4-bot match), the layout
-   * rehearsal (whole simulated battles, 0.2–1 s of CPU per bot late in a match), then botPrepEndSteps (the rehearsed
-   * layout, temp, Ready). The step generators run the same actions in the same order as the one-shot routine (same
-   * rng draws, same decisions); in virtual time (botSliceMs unbounded) each stage runs at once. The prep ending first
-   * (deadline) or a newer schedule for the seat drops the job (a step never leaves a transient board behind).
-   * A rehearsal offered to the host's browser (botRehearsalDelegate, DESIGN §14 — AI teammates only) is not stepped
-   * here: the job stays `pending` until MatchRehearsal accepts the host's pick (`done`, the layout ready to apply) or
-   * takes it over, and only a takeover runs `job.run` — the server's slices, never a second simulation of what the host
-   * already ran; a pick accepted before this driver subscribed to the job is applied just the same (`job.done`). Either
-   * outcome is applied once the generator that offered the task has finished — it still places the default layout after
-   * the delegation — which is why the continuation is installed here and not with the frame.
-   */
-  scheduleBotPrep(ps, i = 0) {
-    ps._botWorker?.cancel();
-    ps._botWorker = null;
-    const round = this.round;
-    const token = (ps._botPrepToken = (ps._botPrepToken || 0) + 1);
-    const valid = () => !this.disposed && !this.ended && this.phase === PHASE.PREP && this.round === round && ps.alive && !ps.ready && ps.botControlled && ps._botPrepToken === token;
-    const bounded = Number.isFinite(this.botSliceMs);
-    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    // Test replay ignores the wall clock and stops after the journalled step count (testSlice).
-    const sliceCtl = testSlice(this);
-    /** Step a generator until done or the slice budget is used; `then(value)` once it is done (null on an error). */
-    const drive = (gen, label, then) => {
-      const t0 = now();
-      let r = null;
-      try {
-        do {
-          r = gen.next();
-          if (!r || typeof r.done !== 'boolean') throw new TypeError('Bot prep hooks must return a synchronous iterator');
-          if (sliceCtl) sliceCtl.note(1);
-        } while (!r.done && !(sliceCtl ? sliceCtl.wall(now() - t0, this.botSliceMs) : (bounded && now() - t0 >= this.botSliceMs))); // loop-cap: generator and the bot time slice
-      } catch (e) {
-        this.reportError(`bot ${ps.playerId}${label}`, e);
-        then(null);
-        return;
-      }
-      if (r.done) { then(r.value); return; }
-      this.laterWork(() => { if (valid()) drive(gen, label, then); });
-    };
-    const ready = () => {
-      if (!ps.ready) {
-        ps.autoPickCommands();
-        this.autoPickPersonalChoice(ps, 'random');
-        ps.resolveTemp();
-        ps.setReady(true);
-      }
-    };
-    const end = (job) => {
-      let gen = null;
-      try { gen = this.botFor(ps).prepEnd(this, ps, job); } catch (e) { this.reportError(`bot ${ps.playerId}`, e); }
-      if (!gen) { ready(); return; }
-      drive(gen, '', ready);
-    };
-    /** The layout the finished job chose is applied in a callback of its own (bounded slices end one stage per call). */
-    const finish = (job) => {
-      if (bounded) this.laterWork( () => { if (valid()) end(job); });
-      else end(job);
-    };
-    /** The rehearsal's slices, once the job simulates locally (nobody answered, or the server took it over). */
-    const runJob = (job) => {
-      const slice = () => {
-        if (!valid()) return;
-        let done = true;
-        try { done = job.run(this.botSliceMs, sliceCtl); } catch (e) { this.reportError(`bot ${ps.playerId} rehearsal`, e); }
-        if (done) finish(job);
-        else this.laterWork( slice);
-      };
-      // bounded slices start in a callback of their own (the economy + default layout above already used this one)
-      if (bounded) this.laterWork( slice);
-      else slice();
-    };
-    const begin = () => {
-      if (!valid()) return;
-      let gen;
-      try { gen = this.botFor(ps).prepBegin(this, ps, { delegate: this.botRehearsalDelegate, pooled: !!this.simPool }); }
-      catch (e) { this.reportError(`bot ${ps.playerId}`, e); end(null); return; }
-      drive(gen, '', (job) => {
-        if (!job) { end(null); return; }
-        // A job is finished when it has nothing left to simulate: the server's own run over the candidates, or — with a
-        // delegated one — the host's pick, which MatchRehearsal accepts as soon as it arrives, possibly while the
-        // generator above was still placing the default layout (its `done` is already true here). Either way the layout
-        // is ready: it is applied, never simulated again, and a later local run cannot overwrite the accepted pick.
-        if (job.done) { finish(job); return; }
-        // delegated and unanswered: MatchRehearsal calls back here — `done`, the pick already in `job.best`, nothing
-        // left to simulate — or after the server took the job over, whose own slices follow; never once the prep ended.
-        // The continuation is installed here rather than when the frame went out: the generator that offered the task
-        // still places the default layout after the delegation returns (`applyPlanSteps`), so an outcome applied earlier
-        // would set the seat Ready and drop those steps — an answer that arrived in the meantime is the `done` above.
-        if (job.pending) {
-          job.onSettled = () => {
-            if (!valid()) return;
-            if (job.done) finish(job);
-            else { job.takeOver(); runJob(job); }
-          };
-          return;
-        }
-        const slice = () => runJob(job);
-        if (this.workerPool && job.workerPayload) {
-          ps._botWorker = this._submitWorker('rehearsal', job.workerPayload, {
-            valid,
-            complete: ({ bestIndex }) => {
-              ps._botWorker = null;
-              job.best = job.plans[bestIndex] || job.plans[0];
-              job.done = true;
-              if (this.sched.setWork) this.laterWork(() => { if (valid()) end(job); });
-              else end(job);
-            },
-            failed: () => { ps._botWorker = null; runJob(job); },
-          });
-          return;
-        }
-        runJob(job);
-      });
-    };
-    this.later(this.scaled(DELAYS.BOT_ACTION + i * DELAYS.BOT_STAGGER), () => {
-      if (!valid()) return;
-      if (this.botFor(ps).decide?.(this, ps, { kind: 'prep', valid, complete: () => ps.ready,
-        fallback: () => this.later(0, begin) })) return;
-      begin();
-    });
+  scheduleBotPrep(ps, i = 0, started) {
+    if (!ps.botControlled || ps.ready) return;
+    if (ps._botPrep?.active()) return;
+    ps._botPrep?.cancel();
+    ps._botPrep = new BotPrepTurn(this, ps, started);
+    ps._botPrep.start(i);
   }
 
   onReadyChanged(ps) {
+    if (ps.ready) ps._botPrep?.onReady();
     this.markPublic();
-    void ps;
     this.maybeEndPrep();
   }
 
@@ -206,18 +88,23 @@ export class MatchPrep {
     if (this.phase !== PHASE.PREP) return;
     for (const ps of this.alivePlayers()) {
       if (ps.ready) continue;
-      ps.autoPickCommands();
-      this.autoPickPersonalChoice(ps, 'random');
-      ps.resolveTemp();
-      ps.ready = true;
-      ps.dirty();
+      if (ps._botPrep?.active()) {
+        ps._botPrep.reasons.push('phase-deadline');
+        ps._botPrep.ready();
+      } else {
+        ps.autoPickCommands();
+        this.autoPickPersonalChoice(ps, 'random');
+        ps.resolveTemp();
+        ps.ready = true;
+        ps.dirty();
+      }
     }
     this.endPrep();
   }
 
   endPrep() {
     if (this.phase !== PHASE.PREP) return;
-    for (const ps of this.order) { ps._botWorker?.cancel(); ps._botWorker = null; }
+    for (const ps of this.order) ps._botPrep?.cancel();
     // rehearsals still waiting for a host's answer die with the prep: their bots place the default layout, a late answer
     // is ignored (Match._takeOverRehearsal / MatchRehearsal) and nothing of them runs after the phase ended
     this._cancelRehearsal();

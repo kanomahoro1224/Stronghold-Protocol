@@ -92,6 +92,7 @@ function makeOptions(key, instanceId, input, isReady) {
   delete base.log;
   delete base.now;
   base.log = quiet;
+  base.logBotPrep = (level, line) => emit({ type: 'botPrepLog', key, instanceId, level, line });
   // Restore can legitimately finish a match before the parent has attached its context.
   // Its final public/result travel in ready metadata instead of premature callbacks.
   base.send = (playerId, msg, encoded) => {

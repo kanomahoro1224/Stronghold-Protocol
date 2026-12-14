@@ -60,7 +60,7 @@ describe('ioleta + contact in the production browser rehearsal Worker', {
       bridge.receive = msg => handlers.get(msg.t)(msg);
       bridge.host = installRehearsal({
         net: { on(type, fn) { handlers.set(type, fn); return () => handlers.delete(type); },
-          send(type, fields) { bridge.sent.push({ t: type, ...fields }); return true; } },
+          send(type, fields) { if (!fields.progress) bridge.sent.push({ t: type, ...fields }); return true; } },
         runner: { ensureSim: () => Promise.resolve(sim) },
         createWorker() {
           const worker = new Worker(WORKER_URL, { type: 'module' });

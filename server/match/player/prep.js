@@ -92,6 +92,58 @@ export class PlayerPrep {
     return OK;
   }
 
+  /** Final Ready for automatic play. Try the ordinary gate again after repairing the blocker it identified. */
+  finishBotReady() {
+    const m = this.m;
+    const round = m.round;
+    // The one-shot bot helpers can also be called by tools on a manual seat.
+    if (!this.botControlled) return this.setReady(true);
+    for (let attempt = 0; attempt < 4; attempt++) { // personal choice, command queue, overflow, then confirmation
+      const result = this.setReady(true);
+      if (result.ok && this.ready) return result;
+      m.logBotPrep('warn', `[match ${m.roomCode}] bot ready round=${round} seat=${this.seat} error=${result.error || 'NOT_READY'}`
+        + ` drafts=${this.commandDrafts.length} personal=${Number(!!this.personalChoice)} temp=${this.tempPieces().length}`
+        + (result.detail ? ` detail=${result.detail}` : ''));
+      if (!this.botControlled || !this.alive || m.phase !== PHASE.PREP || m.round !== round) return result;
+      if (result.error === ERR.BAD_TARGET && this.personalChoice) {
+        // A stale or empty offer has no legal pick. Try the actual cards before lapsing it.
+        const choice = this.personalChoice;
+        if (choice.round === round && Array.isArray(choice.cards)) {
+          m.autoPickPersonalChoice(this, 'random');
+          for (let i = 0; this.personalChoice && i < choice.cards.length; i++) {
+            m.pickPersonalChoice(this, i, choice.id);
+          }
+        }
+        if (this.personalChoice) { this.personalChoice = null; this.dirty(); }
+      } else if (result.error === ERR.BAD_TARGET && this.commandDrafts.length) {
+        this.autoPickCommands({ lapseInvalid: true });
+      } else if (result.error === ERR.TEMP_NOT_EMPTY) {
+        this.resolveTemp();
+        if (this.tempBlocksReady && this.tempPieces().every(p => this.tempDue(p) > this.prepsEnded)) break;
+      } else break;
+    }
+    // Last bounded cleanup: clear known non-ready blockers, then make one final attempt through the public gate.
+    if (this.personalChoice) { this.personalChoice = null; this.dirty(); }
+    if (this.commandDrafts.length) this.autoPickCommands({ lapseInvalid: true });
+    if (this.tempBlocksReady) {
+      for (const p of this.tempPieces()) this._tempDue.set(p.uid, this.prepsEnded);
+      this.resolveTemp();
+    }
+    const last = this.setReady(true);
+    if (last.ok && this.ready) return last;
+    m.logBotPrep('error', `[match ${m.roomCode}] bot ready round=${round} seat=${this.seat} final error=${last.error || 'NOT_READY'}`
+      + ` drafts=${this.commandDrafts.length} personal=${Number(!!this.personalChoice)} temp=${this.tempPieces().length}`
+      + (last.detail ? ` detail=${last.detail}` : ''));
+    // A broken readiness hook must not hold every other seat at PREP. Confirm this last-resort transition explicitly.
+    this.ready = true;
+    this.dirty();
+    m.onReadyChanged(this);
+    const confirmed = this.ready === true;
+    m.logBotPrep(confirmed ? 'warn' : 'error', `[match ${m.roomCode}] bot ready round=${round} seat=${this.seat} fallback ready=${Number(confirmed)}`
+      + ` drafts=${this.commandDrafts.length} personal=${Number(!!this.personalChoice)} temp=${this.tempPieces().length}`);
+    return confirmed ? OK : fail(ERR.WRONG_PHASE, 'bot ready fallback failed');
+  }
+
   /**
    * Prep deadline: every temp piece due at this prep (tempDue ≤ prepsEnded) is resolved — a chess is sold back (its
    * pool copies return, its summons are removed), items are destroyed, the summon stack of an owner still on the board

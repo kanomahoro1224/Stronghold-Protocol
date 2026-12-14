@@ -36,7 +36,9 @@ function rehearse(task) {
   // is the server's rehearsal, never this one.
   if ((task.specs || []).some((s) => s && typeof s.cs === 'string' && s.cs !== '')) throw new Error('content set is not rehearsed here');
   // a candidate is built when the run reaches it (server/sim/rehearsal.js): a spec that does not build is skipped
-  const run = new RehearsalRun(task.specs.map((spec) => () => createBattleFromSpec(spec, ds, { quiet: true, recordEvents: false })), task.playerId, task.cap, task.limits || {});
+  const onBest = task.reportProgress ? choice => self.postMessage({ t: 'progress', taskId: task.taskId, choice }) : null;
+  onBest?.(); // worker startup and queued tasks are over
+  const run = new RehearsalRun(task.specs.map((spec) => () => createBattleFromSpec(spec, ds, { quiet: true, recordEvents: false })), task.playerId, task.cap, { ...task.limits, onBest });
   run.run();
   return { choice: run.score.index, stats: { totalTicks: run.totalTicks, completed: run.completed,
     considered: run.index, stopReason: run.stopReason } };

@@ -74,7 +74,7 @@ describe('a delegated bot rehearsal in the browser', { skip }, () => {
       const handlers = new Map();
       const net = {
         on(t, fn) { handlers.set(t, fn); return () => handlers.delete(t); },
-        send(t, fields) { sent.push({ t, ...fields }); return true; },
+        send(t, fields) { if (!fields.progress) sent.push({ t, ...fields }); return true; },
       };
       const host = installRehearsal({ net, runner: { ensureSim: () => Promise.resolve(sim) } });
       const wait = async (n) => { for (let i = 0; i < 240 && sent.length < n; i++) await new Promise((r) => setTimeout(r, 25)); };

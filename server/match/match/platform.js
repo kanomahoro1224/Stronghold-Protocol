@@ -92,6 +92,7 @@ export class MatchPlatform {
       return fail(ERR.BAD_TARGET, 'AI handover unavailable');
     }
     ps._botPrepToken = (ps._botPrepToken || 0) + 1;
+    ps._botPrep?.cancel();
     this.cancelSeatRehearsal(botId);
     Object.assign(ps, { isBot: false, autoplay: false, connected: true, ready: false, name });
     this.loneHuman = this.order.filter((p) => !p.isBot && !p.left).length === 1;
@@ -286,8 +287,7 @@ export class MatchPlatform {
    * survived when leaving.
    */
   _quit(ps) {
-    ps._botWorker?.cancel();
-    ps._botWorker = null;
+    ps._botPrep?.cancel();
     this.maybeEndInfo();
     if (!ps.alive) return;
     const phase = this.phase;
@@ -335,6 +335,7 @@ export class MatchPlatform {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    for (const ps of this.order) ps._botPrep?.cancel();
     this._cancelWorkerTasks();
     this.externalAI?.close();
     if (this.runner) { try { this.runner.stop(); } catch { /* ignore */ } }

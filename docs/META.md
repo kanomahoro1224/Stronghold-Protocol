@@ -543,11 +543,19 @@ another simulation. Actual battles and human seats under AI 托管 are unchanged
 (`requireCs`) never delegates: the match runs on that content set, and the browser must not load its scripts or
 spend a different budget. The server rehearses those rooms itself.
 
+Each AI teammate shares one 30-second wall-clock budget from PREP entry across planning, queueing, rehearsal and
+takeover, including the stagger before its work starts. The final 500 ms is reserved for applying the best completed
+legal layout, resolving blockers and confirming Ready. A timed-out worker keeps its latest completed candidate (or
+the already placed default layout) and does not start another full local rehearsal. Human-owned seats keep their
+existing phase timing, including when autoplay is enabled; an explicitly manual external-AI seat also keeps its wait.
+The server checks each final Ready result, logs blockers and confirms the seat transition after bounded cleanup.
+
 The interface a later local or external compute can plug into — this version makes no external network call — is:
 the server offers one task (`b.rehearsal`: task id, the AI seat, the tick cap, the candidate specs); the executor
-answers with the winning index or `error: true`; a timeout (`botRehearsalDelegateMs`, default 3 s), a missing host,
-a host change, a disconnect, an invalid index or an error makes the server run the same candidates; prep ending
-cancels the task and keeps the default layout. The deadline never moves. Only the connected human host may answer,
+answers with the winning index or `error: true`; progress reports preserve the best fully scored candidate. A timeout
+(`botRehearsalDelegateMs`, default 3 s), a missing host, a host change, a disconnect, an invalid index or an error
+hands the same candidates to the server within the shared AI-seat budget. Prep ending cancels the task and keeps the
+default layout if no candidate has completed. The deadline never moves. Only the connected human host may answer,
 and only while the task is still waiting. Late, repeated and forged answers are ignored.
 
 The browser uses one same-origin module Worker (`/js/battle/rehearsalWorker.js`, no `blob:` URL and no `eval`)
@@ -1491,8 +1499,11 @@ when completed results still leak, under six strict tick caps. Full policy and i
 
 Optional server rehearsal pool (#756, §35.86): only default-version vanilla matches receive the pool.
 SP_WORKERS is unset by default. Host/process options never contain the pool object. Jobs carry BattleSpecs, the
-Final Assault cap and optional adaptive limits; failure resumes those same local candidates. Prep ending cancels
-pending work. The normal combat loop and authoritative results retain their existing execution path.
+Final Assault cap and optional adaptive limits; a pool timeout keeps its last completed candidate or the default
+layout instead of rerunning the full simulation. A refusal before any candidate completes may take over locally within
+the remaining seat budget. The room's stable lane is resolved with `assign(roomCode)` before submission and remains
+assigned across that room's AI tasks; the lobby releases it when the room or match context is disposed. Prep ending
+cancels pending work. The normal combat loop and authoritative results retain their existing execution path.
 
 State transport (§35.89): negotiated m.state frames reconstruct ordinary m.public before UI listeners run.
 Room changes reset both endpoints; a sequence gap requests one rate-limited state.resync. Plain clients, m.private

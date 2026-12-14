@@ -721,7 +721,7 @@ export const C2S = {
   // server run the candidates itself. `choice` stops below REHEARSAL_MAX_CANDIDATES, the most one prep rehearses.
   'b.rehearsalResult': {
     taskId: isId, choice: (v) => v === undefined || isInt(v, 0, REHEARSAL_MAX_CANDIDATES - 1), error: (v) => v === undefined || v === true,
-    $optional: ['choice', 'error'],
+    progress: (v) => v === true, $optional: ['choice', 'error', 'progress'],
   },
   // State-delta transport (shared/stateDelta.js): the client asks for one full frame after it missed one. The server
   // answers with a full frame on each state channel it speaks (m.public / m.private), which is what restores the

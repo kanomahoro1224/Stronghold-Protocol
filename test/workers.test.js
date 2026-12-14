@@ -264,12 +264,14 @@ test('real battles on the shared local queue preserve results and timelines whil
 test('AI candidate scores select the identical plan and leave board / economy untouched', async (t) => {
   const pool = new SimulationPool({ data: DATA, size: 1 });
   t.after(() => pool.close());
-  const h = makeMatch({ mode: 'solo', humans: 1, seed: 4, botRehearsal: 0 });
+  const h = makeMatch({ mode: 'solo', seed: 4, botRehearsal: 0,
+    seats: [{ seat: 0, playerId: 'ai_0', name: 'AI', isBot: true, connected: true }] });
   t.after(() => h.m.dispose());
-  h.m.order[0].autoplay = true;
   h.start();
   h.run(() => h.m.phase === PHASE.PREP && h.m.round === 3);
   const m = h.m, ps = m.order[0];
+  ps._botPrep?.cancel();
+  ps.ready = false;
   m.botRehearsal = 3;
   const chosen = ps.allChess().slice(0, ps.deployCap);
   assert.ok(chosen.length >= 3);
@@ -282,8 +284,12 @@ test('AI candidate scores select the identical plan and leave board / economy un
   m.workerPool = pool; // manually exercise input capture on the same virtual fixture
   const remote = createRehearsal(m, ps, chosen, plans);
   assert.equal(snapshot(), before);
-  const result = await pool.submit('rehearsal', remote.workerPayload).promise;
+  const progress = [];
+  const result = await pool.submit('rehearsal', { ...remote.workerPayload, progress: true }, {
+    onProgress: update => progress.push(update.bestIndex),
+  }).promise;
   assert.equal(result.bestIndex, local.plans.indexOf(local.best));
+  assert.ok(progress.some(Number.isInteger), 'the worker reports each improved completed candidate');
   assert.equal(snapshot(), before);
 });
 
@@ -385,13 +391,15 @@ test('a paused solo match holds the verified result until resume', async (t) => 
 });
 
 test('bot prep applies the worker-selected plan and cancels its task at the prep deadline', async (t) => {
-  const h = makeMatch({ mode: 'solo', humans: 1, seed: 4 });
+  const h = makeMatch({ mode: 'solo', seed: 4,
+    seats: [{ seat: 0, playerId: 'ai_0', name: 'AI', isBot: true, connected: true }] });
   t.after(() => h.m.dispose());
   const m = h.m, ps = m.order[0];
-  ps.autoplay = true;
   h.start();
   h.run(() => m.phase === PHASE.PREP && m.round === 3);
   m.botRehearsal = 3;
+  ps._botPrep?.cancel();
+  ps.ready = false;
   m.timerScale = 0;
   let resolve, cancelled = 0;
   m.workerPool = { submit: (type) => {
