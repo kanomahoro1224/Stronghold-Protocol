@@ -100,6 +100,8 @@ export const initialState = Object.freeze({
   chatHistory: [],
   announcement: null,
   popupAnnouncement: null,
+  roomChat: false, // welcome.roomChat, omitted by default and on older servers
+  chatUnread: false,
   clock: { offset: 0, rtt: null, synced: false },
   presence: { online: null, serverNow: null },
   ui: { pendingJoin: null, restoring: false, matchQueue: null, buildStale: false },

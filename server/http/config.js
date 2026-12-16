@@ -10,6 +10,7 @@
 //     with a warning when the server starts, and an explicit startServer() option still wins over the environment;
 //   * SP_MAX_SPECTATORS overrides how many spectator seats a co-op room has (1–8, default MAX_SPECTATORS = 2). Unlike
 //     the global caps, 0 does not turn spectating off: 0, a negative, junk, or a value above 8 warns once and keeps 2;
+//   * SP_ROOM_CHAT=1 (or the `roomChat: true` option, which wins) → 同盟 text chat (DESIGN §37.518); off unless exactly '1';
 //   * SP_VERSIONS ('all' or a comma list of shared/versions.js ids), SP_VERSION_DEFAULT and SP_MAX_VERSION_HOSTS (or the
 //     `versions: { enabled, default, maxHosts }` option, which wins) → the official versions this server offers
 //     (DESIGN §35.23, versionsFrom): every registry id unless one of them narrows the list (SP_VERSIONS=act2autochess
@@ -132,6 +133,8 @@ export function lobbyOptionsFrom(opts, log = null) {
   // parseEnvLimit accepts any non-negative integer up to 1_000_000, including 0. Spectator seats are 1–8, and 0 must
   // not turn spectating off, so an out-of-range value warns once more and is dropped (the lobby then keeps 2).
   clampMaxSpectators(lobbyOptions, log);
+  // Text chat is a server choice. Only an explicit opt-in enables it.
+  if (opts.roomChat === true || (opts.roomChat == null && process.env.SP_ROOM_CHAT === '1')) lobbyOptions.roomChat = true;
   // Per instance only: startServer({ roomCode }) or the --room-code argument parsed by server/index.js. No environment
   // variable is read here, so a stop / restart without the argument is random again.
   const roomCode = parseRoomCode(opts.roomCode);

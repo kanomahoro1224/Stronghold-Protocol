@@ -199,6 +199,7 @@ function onWelcome(msg) {
     installedPlugins: pluginCount(msg.content),
     installedNotices: msg.content?.notices === true,
     testMode: msg.testMode === true,
+    roomChat: msg.roomChat === true,
     // the official versions the server enables (protocol §2; absent: the switch is off — versions.js)
     versions: sanitizeVersions(msg.versions),
     // Absent or unusable: null, and the lobby hint falls back to MAX_SPECTATORS (an old server).
@@ -243,7 +244,7 @@ function onRoomState(msg) {
   }
   const prevRoom = store.get().room;
   // A (new) match starts: forget the previous match's state so stale results never show.
-  if (room.inMatch && !(prevRoom && prevRoom.inMatch && prevRoom.code === room.code)) store.set({ match: emptyMatch(), emotes: [], chatHistory: [] });
+  if (room.inMatch && !(prevRoom && prevRoom.inMatch && prevRoom.code === room.code)) store.set({ match: emptyMatch(), emotes: [], ...(store.get().roomChat && room.mode === 'coop' ? {} : { chatHistory: [] }) });
   // The room switched its version (DESIGN §35.23): a result still on screen (a settlement, a spectator's view) names the old
   // version's chess ids, and the server dropped the room's replay — it closes, back to the room.
   else if (prevRoom && prevRoom.code === room.code && !room.inMatch && roomVersion(prevRoom) !== roomVersion(room) && store.get().match.public) store.set({ match: emptyMatch() });
@@ -261,6 +262,12 @@ const CLOSE_REASON = {
 };
 
 function wireNet() {
+  // All exits (including kicks, failed resume and switching accounts) go through the room store.
+  store.subscribe((s, prev) => {
+    if (prev.roomChat && (!s.roomChat || s.room?.code !== prev.room?.code || s.me.playerId !== prev.me.playerId)) {
+      store.set({ chatHistory: [], chatUnread: false, emotes: [] });
+    }
+  });
   net.on('status', (snap) => {
     const cur = store.get().connection;
     store.set({
@@ -392,12 +399,15 @@ function wireNet() {
     store.set((s) => ({ emotes: [...s.emotes.slice(-(EMOTE_KEEP - 1)), { seq: ++seq, playerId: msg.playerId, id: msg.id, at: Date.now() }] }));
   });
   net.on('m.chat', (msg) => {
+    const allianceChat = store.get().roomChat && store.get().room?.mode === 'coop';
+    if (allianceChat && typeof msg.name !== 'string') return;
     if (!validChatText(msg.text) || typeof msg.playerId !== 'string') return;
     const entry = { seq: ++seq, playerId: msg.playerId, text: msg.text, at: Date.now(),
       name: typeof msg.name === 'string' ? msg.name : msg.playerId,
       sentAt: Number.isFinite(msg.at) ? msg.at : Date.now() };
     store.set((s) => ({
       chatHistory: appendChat(s.chatHistory, entry),
+      ...(allianceChat ? { chatUnread: s.chatUnread || msg.playerId !== s.me.playerId } : {}),
       emotes: [...s.emotes.slice(-(EMOTE_KEEP - 1)), entry],
     }));
   });

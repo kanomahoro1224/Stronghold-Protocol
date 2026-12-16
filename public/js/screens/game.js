@@ -110,6 +110,7 @@ import { ChoiceOverlay, spMarks } from '../ui/choiceOverlay.js';
 import { EnemyDrawer } from '../ui/enemyDrawer.js';
 import { MatchBondDialog, matchInfoModel, regulationCoreAbsent } from '../ui/matchInfo.js';
 import { Ticker } from '../ui/ticker.js';
+import { RoomChat, chatRoomCode } from '../ui/roomChat.js';
 import { EmoteWheel } from '../ui/emotes.js';
 import { BandCommand, CommandDraft } from '../ui/bandCommand.js';
 import { EffectsList } from '../ui/effectsList.js';
@@ -140,7 +141,7 @@ import {
   snapHud, activeBubbles, shortcutFor, shortcutBlocked, prepShortcutsSuspended, closesOnFieldPress, phaseTotalSeconds, homeFieldId, ownFieldId, normalizeSp, normalizePersonalChoice, sortedPlayers,
   terrainInfo, deviceInfo, deviceTipAt, noteDeviceUnits, deviceUnitsForEntry,
   countdownState, shopBlockReason, stageOverrides, effectiveStage, watchTarget, dropFailureReason,
-  previewEnemyKey, prepCamera, prepCameraFor, deployFoldsShop, deployZoomsBoard, deployZoomStep, deployZoomRemember, prepDeployCamera, deployFieldOf, fieldTile, panelSide, panelSlots, bondPopupPlace, PHONE_PANEL_QUERY, PHONE_PANEL_K, unitLoadout, deployedRecord,
+  previewEnemyKey, prepCamera, prepCameraFor, deployFoldsShop, deployZoomsBoard, deployZoomStep, deployZoomRemember, prepDeployCamera, deployFieldOf, fieldTile, panelSide, panelSlots, bondPopupPlace, PHONE_PANEL_QUERY, PHONE_PANEL_K, unitLoadout, deployedRecord, hoverPickFresh,
   mergeTarget, mergeProgress, modeOffBonds, readyFundsPrompt, readyCommandPrompt, readyOverflowPrompt, readyPrompt, readyShopFold, ownerBandId, ownDiyRecord, ownStandIn, roundStartReplay, heldDraftPub,
 } from '../ui/gameLogic.js';
 import { toast } from '../ui/toasts.js';
@@ -351,7 +352,9 @@ function MatchScreen() {
   const [metricsOpen, setMetricsOpen] = useState(false);
   const showMetrics = metricsSetting && !modRoom && !spectator;
   useEffect(() => { if (!showMetrics) setMetricsOpen(false); }, [showMetrics]);
+  const chatRoom = useStore(chatRoomCode);
   const [emoteOpen, setEmoteOpen] = useState(false);
+  const [roomChatOpen, setRoomChatOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
@@ -1850,10 +1853,15 @@ function MatchScreen() {
 
   // ---- keyboard ---------------------------------------------------------------------------------------------
   useEffect(() => {
-    // Q/X prefer the current selection; with none, hit-test the pointer again on keydown.
+    // Q/X prefer the current selection; with none, hit-test the pointer again on keydown — but only on the camera
+    // framing the pointer was tracked on (PR #1096): the shop-fold zoom (GitHub #5 / #602) keeps the client point
+    // still while the board moves under it, so a stale hover would name the neighbouring operator.
     let pointer = null;
     const trackPointer = (e) => {
-      pointer = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY, buttons: e.buttons };
+      pointer = e.pointerType === 'touch' ? null : {
+        x: e.clientX, y: e.clientY, buttons: e.buttons,
+        cam: live.current.view?.hoverCamera?.()?.params || null,
+      };
     };
     const clearPointer = () => { pointer = null; };
     const leaveWindow = (e) => { if (!e.relatedTarget) clearPointer(); };
@@ -1933,7 +1941,12 @@ function MatchScreen() {
       }
       if (act === 'retreat' || act === 'sell') {
         if (!L.showPrep || L.drag || L.facing || L.selBusy || L.pen || pointer?.buttons) return;
-        const uid = L.sel ? L.sel.uid : pointer ? L.view?.pieceAtClientPoint(pointer.x, pointer.y) : null;
+        let uid = L.sel ? L.sel.uid : null;
+        if (uid == null && pointer) {
+          // a hover tracked before a zoom / fold / resize is refused until the pointer moves again (PR #1096)
+          const now = L.view?.hoverCamera?.();
+          if (hoverPickFresh(pointer.cam, now?.params, now?.flight)) uid = L.view?.pieceAtClientPoint(pointer.x, pointer.y);
+        }
         const target = Number.isInteger(uid) ? L.placeCtx.pieces.get(uid) : null;
         if (target?.piece.kind !== 'chess') return;
         const available = underframeActions(L.placeCtx, uid);
@@ -2226,6 +2239,7 @@ function MatchScreen() {
         ${showMetrics && metricsOpen ? html`<${CombatMetricsPanel} myId=${myId} onClose=${() => setMetricsOpen(false)} />` : null}
         ${spectator ? null : html`<${EmoteWheel} open=${emoteOpen} onToggle=${setEmoteOpen} onSend=${(id) => actions.emote(id)}
           onChat=${actions.chat} history=${chatHistory} myId=${myId} disabled=${conn.status !== 'online'} />`}
+        ${chatRoom ? html`<${RoomChat} key=${chatRoom} open=${roomChatOpen} onToggle=${setRoomChatOpen} battle=${true} />` : null}
         ${showMetrics ? html`<button type="button" class="gm__gear gm__metrics" aria-label=${t('作战统计')} title=${t('作战统计')} aria-expanded=${metricsOpen}
           aria-controls="combat-metrics-panel" onKeyDown=${(e) => { if (e.key === ' ') e.stopPropagation(); }} onClick=${() => {
             setMetricsOpen(!metricsOpen);

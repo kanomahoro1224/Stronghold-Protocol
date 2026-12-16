@@ -210,9 +210,7 @@ export function EmoteBubble({ id, text, class: cls, ttl = EMOTE_BUBBLE_MS, at })
   const bg = emoteUiSprite('emoji_bubble_bkg');
   const e = emoteInfo(id);
   const style = [`--ebubble-ttl:${life}ms`, age && `--ebubble-age:${Math.round(age)}ms`, bg && `--ebubble-bg:url("${bg}")`].filter(Boolean).join(';');
-  if (validChatText(text)) return html`<div class=${cx('ebubble', 'ebubble--chat', cls)} style=${style} role="status">
-    ${text}
-  </div>`;
+  if (validChatText(text)) return html`<div class=${cx('ebubble', 'ebubble--chat', cls)} style=${style} role="status" dir="auto">${text}</div>`;
   return html`<div class=${cx('ebubble', bg && 'has-sprite', cls)} style=${style} role="img"
     aria-label=${e ? t(e.label) : t('表情')} data-emote=${e ? e.id : ''}>
     <span class="ebubble__icon"><${EmoteArt} id=${id} /></span>
@@ -222,9 +220,9 @@ export function EmoteBubble({ id, text, class: cls, ttl = EMOTE_BUBBLE_MS, at })
 /**
  * 交流 button + emote panel.
  * @param {{ onSend: (id:string)=>void, open: boolean, onToggle: (open:boolean)=>void, disabled?: boolean,
- *   cooldownMs?: number, onChat?: (text:string)=>Promise<boolean>, history?: any[], myId?: string }} props
+ *   cooldownMs?: number, embedded?: boolean, onChat?: (text:string)=>Promise<boolean>, history?: any[], myId?: string }} props
  */
-export function EmoteWheel({ onSend, onChat, history = [], myId, open, onToggle, disabled = false, cooldownMs = EMOTE_COOLDOWN_MS }) {
+export function EmoteWheel({ onSend, onChat, history = [], myId, open, onToggle, embedded = false, disabled = false, cooldownMs = EMOTE_COOLDOWN_MS }) {
   useData('local');
   useEffect(() => { ensureEmoteCss(); }, []);
   const [page, setPage] = useState(lastThemeIndex);
@@ -277,10 +275,10 @@ export function EmoteWheel({ onSend, onChat, history = [], myId, open, onToggle,
         go(live.current.page + (e.key === 'ArrowRight' ? 1 : -1));
       }
     };
-    window.addEventListener('pointerdown', onDown, true);
+    if (!embedded) window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('pointerdown', onDown, true); window.removeEventListener('keydown', onKey); };
-  }, [open]);
+  }, [open, embedded]);
 
   const send = (id) => {
     if (swallowClick.current) { swallowClick.current = false; return; }
@@ -356,6 +354,25 @@ export function EmoteWheel({ onSend, onChat, history = [], myId, open, onToggle,
   const panelBg = emoteUiSprite('emoji_bkg');
   const cellBg = emoteUiSprite('emoji_cell_bkg');
   const panelStyle = [panelBg && `--ewheel-bg:url("${panelBg}")`, cellBg && `--ewheel-cell:url("${cellBg}")`].filter(Boolean).join(';');
+  const panel = open ? html`    <div class=${cx('ewheel__panel', panelBg && 'has-sprite', cellBg && 'has-cell')} style=${panelStyle} role=${embedded ? 'group' : undefined} aria-label=${embedded ? t('交流') : undefined}
+      hidden=${!!onChat && chatView !== 'emotes'}>
+      <div class="ewheel__viewport" onPointerDown=${onPointerDown} onPointerMove=${onPointerMove}
+        onPointerUp=${(e) => endDrag(e, false)} onPointerCancel=${(e) => endDrag(e, true)} onWheel=${onWheel}>
+        <div key=${theme.themeId} class=${cx('ewheel__page', dir > 0 && 'is-from-right', dir < 0 && 'is-from-left', dx !== 0 && 'is-dragging')}
+          style=${dx ? `transform:translateX(${dx}px)` : ''} role="group" aria-label=${t(theme.name)} data-theme=${theme.themeId}>
+          ${theme.emotes.map((e) => html`<button key=${e.id} type="button" class="ewheel__item" data-emote=${e.id} aria-label=${t(e.label)}
+              disabled=${cooling || disabled || sending} onClick=${() => send(e.id)}>
+            <${EmoteArt} id=${e.id} />
+          </button>`)}
+        </div>
+      </div>
+      <div class="ewheel__pager">
+      <button type="button" class="ewheel__nav is-prev" aria-label=${t('上一组表情')} disabled=${page <= 0} onClick=${() => go(page - 1)}><${GIcon} name="chevronLeft" /></button>
+      <span class="ewheel__count" role="status" aria-label=${`${t(theme.name)} ${page + 1}/${ALL_EMOTE_THEMES.length}`}>${page + 1}/${ALL_EMOTE_THEMES.length}</span>
+      <button type="button" class="ewheel__nav is-next" aria-label=${t('下一组表情')} disabled=${page >= ALL_EMOTE_THEMES.length - 1} onClick=${() => go(page + 1)}><${GIcon} name="chevronRight" /></button>
+      </div>
+    </div>` : null;
+  if (embedded) return panel;
   return html`<div class="ewheel">
     <button type="button" class=${cx('ewheel__btn', btnSprite && 'has-sprite', open && 'is-on', cooling && 'is-cooling')}
       style=${btnSprite ? `--ewheel-btn:url("${btnSprite}")` : ''} onClick=${() => onToggle(!open)}
@@ -376,24 +393,7 @@ export function EmoteWheel({ onSend, onChat, history = [], myId, open, onToggle,
       </button>
     </nav>` : null}
     <div class="ewheel__compose">
-    <div class=${cx('ewheel__panel', panelBg && 'has-sprite', cellBg && 'has-cell')} style=${panelStyle}
-      hidden=${!!onChat && chatView !== 'emotes'}>
-      <div class="ewheel__viewport" onPointerDown=${onPointerDown} onPointerMove=${onPointerMove}
-        onPointerUp=${(e) => endDrag(e, false)} onPointerCancel=${(e) => endDrag(e, true)} onWheel=${onWheel}>
-        <div key=${theme.themeId} class=${cx('ewheel__page', dir > 0 && 'is-from-right', dir < 0 && 'is-from-left', dx !== 0 && 'is-dragging')}
-          style=${dx ? `transform:translateX(${dx}px)` : ''} role="group" aria-label=${t(theme.name)} data-theme=${theme.themeId}>
-          ${theme.emotes.map((e) => html`<button key=${e.id} type="button" class="ewheel__item" data-emote=${e.id} aria-label=${t(e.label)}
-              disabled=${cooling || disabled || sending} onClick=${() => send(e.id)}>
-            <${EmoteArt} id=${e.id} />
-          </button>`)}
-        </div>
-      </div>
-      <div class="ewheel__pager">
-      <button type="button" class="ewheel__nav is-prev" aria-label=${t('上一组表情')} disabled=${page <= 0} onClick=${() => go(page - 1)}><${GIcon} name="chevronLeft" /></button>
-      <span class="ewheel__count" role="status" aria-label=${`${t(theme.name)} ${page + 1}/${ALL_EMOTE_THEMES.length}`}>${page + 1}/${ALL_EMOTE_THEMES.length}</span>
-      <button type="button" class="ewheel__nav is-next" aria-label=${t('下一组表情')} disabled=${page >= ALL_EMOTE_THEMES.length - 1} onClick=${() => go(page + 1)}><${GIcon} name="chevronRight" /></button>
-      </div>
-    </div>
+    ${panel}
     ${onChat && chatView === 'history' ? html`<section class="echat__history-pane" aria-label=${t('聊天历史')}>
       <${ChatHistory} history=${history} myId=${myId} />
     </section>` : null}
@@ -441,7 +441,7 @@ function ChatHistory({ history, myId }) {
     ${history.length ? history.map((entry) => html`<div key=${entry.seq} class=${cx('echat__entry', entry.playerId === myId && 'is-self')}>
       <div class="echat__meta"><span>${entry.name}${entry.playerId === myId ? ` (${t('你')})` : ''}</span>
         <time>${new Date(entry.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time></div>
-      <div class="echat__text">${entry.text}</div>
+      <div class="echat__text" dir="auto">${entry.text}</div>
     </div>`) : html`<div class="echat__empty">${t('暂无聊天记录')}</div>`}
   </div>`;
 }

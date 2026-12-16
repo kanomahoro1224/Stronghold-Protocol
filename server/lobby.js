@@ -276,6 +276,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 /** Tunables. */
 export const LOBBY_DEFAULTS = Object.freeze({
+  roomChat: false,
   lobbyGraceMs: 60_000,   // disconnected humans keep their lobby seat this long
   maxRooms: 1000,
   maxRoomsPerAddr: 16,    // rooms created from one client network that may exist at once (0 = unlimited)
@@ -643,6 +644,7 @@ export class Lobby {
       delete options.testHost;
     }
     this.opts = { ...LOBBY_DEFAULTS, ...options };
+    this.lastChatAt = new WeakMap();
     // An unusable spectator cap (0, junk, above 8) is dropped, so rooms keep MAX_SPECTATORS (config.js already warned).
     if (Object.hasOwn(this.opts, 'maxSpectators') && acceptedSpectatorSeats(this.opts.maxSpectators) == null) {
       delete this.opts.maxSpectators;
@@ -884,6 +886,20 @@ export class Lobby {
     }
   }
 
+  // Resolve the seat at receipt, before any match-host queue. No chat text enters the match or its replay.
+  chat(session, text) {
+    if (this.opts.roomChat !== true || !validChatText(text)) return fail(ERR.BAD_MSG);
+    const room = this.roomOf(session);
+    if (!room) return fail(ERR.NOT_IN_ROOM);
+    if (room.mode !== 'coop') return fail(ERR.BAD_TARGET);
+    if (room.spectatorOf(session.playerId)) return fail(ERR.SPECTATOR);
+    const now = this.now();
+    if (now - (this.lastChatAt.get(session) ?? -Infinity) < 1000) return fail(ERR.RATE);
+    this.lastChatAt.set(session, now);
+    this.broadcastRoom(room, { t: 'm.chat', playerId: session.playerId, name: session.name, text: text.trim(), at: now });
+    return OK;
+  }
+
   /**
    * Validated client message from an identified session. A room whose match runs in a match host handles its
    * messages one at a time, in order (serial; header "Gameplay plugins"): the answer is then a Promise (server/net.js
@@ -895,6 +911,7 @@ export class Lobby {
   onMessage(session, msg) {
     // Review outside the room queue; only a verdict still bound to this session may enter it.
     if (typeof msg?.t === 'string' && msg.t.startsWith('g.')) return this.routeGame(session, msg);
+    if (msg?.t === 'room.chat') return this.chat(session, msg.text);
     // Transport handshakes/leases belong to the live socket, independently of a plugin match's IPC queue.
     // In particular, an old queued enable must never opt a replacement socket into peer delivery.
     if (msg?.t === 'p2p.enable' || msg?.t === 'p2p.signal' || msg?.t === 'p2p.ready') return this.handleMessage(session, msg);
@@ -2912,6 +2929,7 @@ export class Lobby {
     if (versions) info.versions = versions;
     // Omitted when the switch is off, so a welcome from a normal server stays identical.
     if (this.testEnabled === true) info.testMode = true;
+    if (this.opts?.roomChat === true) info.roomChat = true;
     // Omitted at the default (2), so a welcome from a normal server stays identical; the client falls back to
     // MAX_SPECTATORS. A welcomeInfo() call with no lobby options (a catalogue probe) has none.
     const seats = this.opts?.maxSpectators;

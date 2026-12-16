@@ -125,6 +125,7 @@ export function loadDotEnv(file = path.join(ROOT, '.env')) {
  *   versionVoteMs?: number, versionRetryMs?: number,
  *   roomCode?: string | null,
  *   versions?: { enabled?: 'all' | string[], default?: string, maxHosts?: number },
+ *   roomChat?: boolean,
  * }} [opts]
  *   studio: the plugin studio at /studio/ (default on for this machine and the local network — SP_STUDIO=local|off;
  *   false: none);

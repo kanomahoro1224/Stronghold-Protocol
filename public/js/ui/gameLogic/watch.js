@@ -104,7 +104,7 @@ export function activeBubbles(emotes, now, ttl = 3000) {
     if (!isObj(e) || !(now - e.at < ttl) || e.at > now + 1000) continue;
     const cur = out.get(e.playerId);
     if (!cur || cur.seq < e.seq) out.set(e.playerId, { id: e.id, seq: e.seq, at: e.at,
-      ...(typeof e.text === 'string' ? { text: e.text } : {}) });
+      ...(typeof e.text === 'string' && e.text.length > 0 ? { text: e.text } : {}) });
   }
   return out;
 }
