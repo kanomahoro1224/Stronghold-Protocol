@@ -272,8 +272,8 @@
 .ewheel__compose { min-width: 0; min-height: 0; overflow: auto; }
 .ewheel__dialog.has-chat .ewheel__compose { height: var(--echat-content-size); }
 .echat__tabs {
-  display: flex; gap: 6px; padding: var(--echat-padding);
-  border-bottom: 1px solid var(--line-2);
+  display: flex; flex-direction: row; gap: 6px; padding: var(--echat-padding);
+  border-right: 0; border-bottom: 1px solid var(--line-2);
 }
 .echat__tab {
   display: flex; align-items: center; justify-content: center;
@@ -362,6 +362,129 @@
   .ewheel__dialog.has-chat { width: 240px; }
   .ewheel__dialog.has-chat .ewheel__item { padding: 3px; }
   .echat__input { font-size: 16px; }
+}
+
+/* The in-match wheel keeps the fork's two-column layout: tabs on the left,
+   content on the right, and the composer spanning the bottom.  The detached
+   alliance chat window is intentionally excluded; it owns the horizontal
+   toolbar above. */
+.ewheel__dialog.has-chat:not(.echat-window) {
+  --ewheel-cell-size: 44px;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 260px;
+  overflow: hidden;
+}
+.ewheel__dialog.has-chat:not(.echat-window) > .echat__tabs {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 2px;
+  border-right: 1px solid var(--line-2);
+  border-bottom: 0;
+}
+.ewheel__dialog.has-chat:not(.echat-window) > .echat__tabs .echat__tab {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 32px;
+  height: auto;
+  padding: 3px 0;
+}
+.ewheel__dialog.has-chat:not(.echat-window) > .ewheel__compose {
+  grid-column: 2;
+  grid-row: 1;
+  height: var(--echat-content-size);
+  overflow: auto;
+}
+.ewheel__dialog.has-chat:not(.echat-window) > .echat {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__panel {
+  display: grid;
+  grid-template-rows: auto 24px;
+  row-gap: 4px;
+  scale: 1;
+  width: 100%;
+  height: auto;
+  padding: 6px;
+  background: none;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__panel[hidden] { display: none; }
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__viewport {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__page {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, var(--ewheel-cell-size));
+  grid-auto-rows: var(--ewheel-cell-size);
+  height: auto;
+  gap: 4px;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__item {
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: var(--ewheel-cell-size);
+  padding: 4px;
+  overflow: hidden;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__item .eart {
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  object-fit: contain;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__pager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__count {
+  position: relative;
+  flex: 1;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  width: auto;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__nav {
+  position: relative;
+  flex: none;
+  top: auto;
+  bottom: auto;
+  width: 28px;
+  height: 24px;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__nav.is-prev,
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__nav.is-next {
+  left: auto;
+  right: auto;
+}
+.ewheel__dialog.has-chat:not(.echat-window) .ewheel__nav .icon { width: 16px; height: 16px; }
+.ewheel__dialog.has-chat:not(.echat-window) .echat__history-pane { height: 100%; }
+
+@media (max-width: 600px), (max-width: 1100px) and (any-pointer: coarse), (max-height: 600px) and (any-pointer: coarse) {
+  .ewheel__dialog.has-chat:not(.echat-window) {
+    --ewheel-cell-size: 32px;
+    width: 220px;
+  }
+  .ewheel__dialog.has-chat:not(.echat-window) .ewheel__item { padding: 3px; }
 }
 
 /* Chat-enabled communication remains available while only sending is cooling. */

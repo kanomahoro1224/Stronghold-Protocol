@@ -42,11 +42,7 @@
   height: calc(var(--sp-vh, 1vh) * 100 - var(--sa-t, 0px) - var(--sa-b, 0px));
 }
 :is(.lo, .guide) { top: var(--sp-vtop, 0px); bottom: auto; height: calc(var(--sp-vh, 1vh) * 100); }
-.st {
-  --stats-height: min(calc(7.8 * var(--ui-unit)), calc(var(--sp-vh, 1vh) * 100 - var(--sa-t, 0px) - var(--sa-b, 0px)));
-  top: calc(var(--sp-vtop, 0px) + (var(--sp-vh, 1vh) * 100 - var(--stats-height)) / 2);
-  bottom: auto; margin-block: 0; height: var(--stats-height);
-}
+.st:not(.st--replay) { top: var(--sp-vtop, 0px); bottom: auto; height: calc(var(--sp-vh, 1vh) * 100); }
 .st--replay { top: var(--sp-vtop, 0px); height: calc(var(--sp-vh, 1vh) * 100); max-height: none; }
 /* Keep actual, non-overlapping targets. Never expand a hit box over a neighbouring control. */
 .sp-coarse :is(.utility-modal, .lo, .st, .lobby-screen, .room-screen, .title-screen, .guide, .studio) :is(.btn, .tabs__tab, .set-toggle, .set-seg button, .fsbtn)::before {

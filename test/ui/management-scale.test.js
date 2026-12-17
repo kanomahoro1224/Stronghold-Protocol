@@ -17,6 +17,19 @@ test('management canvas fits safe areas below the battlefield rem floor and does
   }
 });
 
+test('statistics page fills the viewport on desktop and mobile; replay keeps its viewport geometry', () => {
+  const stats = sheet('public/css/screens/stats.css');
+  const mobile = sheet('public/css/utility-mobile.css');
+  assert.equal(declaration(stats, '.st', 'position'), 'fixed');
+  assert.equal(declaration(stats, '.st', 'inset'), '0');
+  assert.doesNotMatch(read('public/css/screens/stats.css'), /\.st:not\(\.st--replay\)/);
+  assert.doesNotMatch(read('public/css/utility-mobile.css'), /--stats-height/);
+  assert.equal(declaration(mobile, '.st:not(.st--replay)', 'top'), 'var(--sp-vtop, 0px)');
+  assert.equal(declaration(mobile, '.st:not(.st--replay)', 'height'), 'calc(var(--sp-vh, 1vh) * 100)');
+  assert.equal(declaration(mobile, '.st--replay', 'top'), 'var(--sp-vtop, 0px)');
+  assert.equal(declaration(mobile, '.st--replay', 'height'), 'calc(var(--sp-vh, 1vh) * 100)');
+});
+
 test('requested modal widths and page geometry are continuous across the old mobile breakpoint', () => {
   const widths = [1001, 1000].map(width => {
     const rem = width / 19.2, { unit } = managementScale({ width, height: 700, rem });

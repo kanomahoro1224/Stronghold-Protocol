@@ -400,23 +400,25 @@ export function EmoteWheel({ onSend, onChat, history = [], myId, open, onToggle,
     </div>
     ${onChat ? html`<div class="echat">
       <form class="echat__form" onSubmit=${sendChat}>
-        <input type="text" class="echat__input" ref=${chatInput} value=${draft} placeholder=${t('最多20字')}
-          aria-label=${t('局内聊天，最多20字')} disabled=${disabled}
-          onCompositionStart=${() => { composing.current = true; }}
-          onCompositionEnd=${(e) => {
-            composing.current = false;
-            e.currentTarget.value = truncateChat(e.currentTarget.value);
-            setDraft(e.currentTarget.value);
-          }}
-          onInput=${(e) => {
-            if (!composing.current) e.currentTarget.value = truncateChat(e.currentTarget.value);
-            setDraft(e.currentTarget.value);
-          }}
-          onKeyDown=${(e) => {
-            if (e.key === 'Enter' && (e.isComposing || composing.current || e.keyCode === 229)) e.preventDefault();
-            e.stopPropagation();
-          }} />
-        <span class="echat__count">${chatLength(draft)}/${CHAT_MAX_LENGTH}</span>
+        <div class="echat__field">
+          <input type="text" class="echat__input" ref=${chatInput} value=${draft} placeholder=${t('最多20字')}
+            aria-label=${t('局内聊天，最多20字')} disabled=${disabled}
+            onCompositionStart=${() => { composing.current = true; }}
+            onCompositionEnd=${(e) => {
+              composing.current = false;
+              e.currentTarget.value = truncateChat(e.currentTarget.value);
+              setDraft(e.currentTarget.value);
+            }}
+            onInput=${(e) => {
+              if (!composing.current) e.currentTarget.value = truncateChat(e.currentTarget.value);
+              setDraft(e.currentTarget.value);
+            }}
+            onKeyDown=${(e) => {
+              if (e.key === 'Enter' && (e.isComposing || composing.current || e.keyCode === 229)) e.preventDefault();
+              e.stopPropagation();
+            }} />
+          <span class="echat__count">${chatLength(draft)}/${CHAT_MAX_LENGTH}</span>
+        </div>
         <button type="submit" class="echat__send" disabled=${disabled}
           aria-disabled=${cooling || sending || !validChatText(draft) ? 'true' : 'false'}
           onPointerDown=${(e) => {

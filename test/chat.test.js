@@ -52,6 +52,12 @@ test('left buttons switch between emotes and history above one persistent compos
   assert.match(css, /\.echat\s*\{[^}]*grid-column:\s*1 \/ -1/);
   assert.match(css, /\.echat__history\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(css, /\.echat__form\s*\{[^}]*display:\s*flex/);
+  const tabsRule = css.slice(css.lastIndexOf('.ewheel__dialog.has-chat:not(.echat-window) > .echat__tabs {'), css.indexOf('.ewheel__dialog.has-chat:not(.echat-window) > .ewheel__compose {'));
+  assert.match(tabsRule, /flex-direction:\s*column/);
+  assert.match(tabsRule, /border-right:/);
+  const forkPanelRule = css.slice(css.lastIndexOf('.ewheel__dialog.has-chat:not(.echat-window) .ewheel__panel {'));
+  assert.match(forkPanelRule, /\.ewheel__dialog\.has-chat:not\(\.echat-window\) \.ewheel__panel\[hidden\] \{\s*display:\s*none/);
+  assert.match(ui, /<div class="echat__field">[\s\S]*?<span class="echat__count">\$\{chatLength\(draft\)\}\/\$\{CHAT_MAX_LENGTH\}<\/span>[\s\S]*?<\/div>/);
 });
 
 test('view buttons use SVG glyphs, with labels/tooltips and the history count retained', () => {
