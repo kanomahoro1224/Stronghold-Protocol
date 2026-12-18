@@ -1131,7 +1131,7 @@
           "trophies": 2,
           "reward": 255,
           "stats": {"activatedLayers":0,"bossDamage":0,"dmgDealt":3443195,"gold":119,"itemsEquipped":1,"kills":142,"leaks":71,"lpLost":31,"merges":7,"perfectRounds":6,"refreshes":22},
-          "lineup": [],
+          "lineup": ["4_10_a@12,4","2_16_b@12,5","1_08_b@12,6","3_19_b@11,4","5_10_a@11,5","6_16_a@11,7","5_10_a@10,4","4_16_a@10,5"],
           "bonds": ["arcaneShip 0/30","deputShip 0/6","indomShip 0/66","kazimierzShip 0/58","siracusaShip 0/82","soloShip 0/6","suntShip 0/2","swiftShip 0/39"]
         },
         "ai_1": {
